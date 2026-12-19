@@ -180,7 +180,7 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 
 ## V2 (plan validé par l'utilisateur le 19/12/2026, mise en ligne en trois fois)
 
-- [ ] Version 1.1 : bouton Suivi, Inventaire et objectifs, bilans complets (compétences, notes, stages dans le bilan et le PDF). Fait sur la branche (VERSION 1.1.0), captures envoyées ; en attente du « go ».
+- [x] Version 1.1 : bouton Suivi, Inventaire et objectifs, bilans complets (compétences, notes, stages dans le bilan et le PDF). « Go » le 19/12/2026, en ligne (1.1.0), vérifiée sur Pixel 7 simulé : cache `surgilog-1.1.0`, sans connexion : saisie, Suivi → Inventaire → journal, bilan ; aucune erreur.
 - [ ] Version 1.2 : écrans Compétences (« + Évaluation », niveaux en gros boutons, validation) et Stages (statut, nombre d'interventions, stage visible dans le journal + filtre par stage).
 - [ ] Version 1.3 : écrans Notes (liée à une intervention, « Ajouter une note » depuis l'intervention) et Fiches (14 rubriques, lien depuis l'intervention), export CSV du journal (filtres appliqués, avertissement comme la sauvegarde).
 - Dans le PDF : notes et fiches seulement en nombres, jamais leur contenu.
