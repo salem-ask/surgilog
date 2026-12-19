@@ -31,7 +31,8 @@ js/
              listes.js (ajouter, renommer, retirer, réordonner), sauvegarde.js (fichier JSON complet),
              fusion.js (import « Fusionner » / « Remplacer tout »),
              db.js + migrations.js (IndexedDB), depot.js (état en mémoire + écritures)
-  calculs/   dates.js, texte.js, calculs.js (règles du classeur : contrôles, inventaire, périodes, bilans)
+  calculs/   dates.js, texte.js, calculs.js (règles du classeur : contrôles, inventaire, périodes, bilans),
+             rapport.js (choix de la période, contenu du rapport PDF)
   outils/    uuid.js
   xlsx/      zip.js (lire/écrire un .xlsx), xml.js (petit lecteur XML), classeur.js (onglets, cellules),
              format.js (colonnes des onglets, comme build.py), import.js (classeur → jeu de données)
@@ -40,7 +41,8 @@ js/
              (dialogues, formulaires, recherche avec suggestions, boutons de niveau, toasts),
              fichiers.js (télécharger, choisir un fichier)
   ecrans/    un fichier par écran : accueil, operation (nouvelle / modifier), journal,
-             corriger (points à corriger), reglages, listes, sauvegarde, classeur (import/export) ;
+             corriger (points à corriger), reglages, listes, sauvegarde, classeur (import/export),
+             rapport (rapport PDF) ;
              commun.js = aides partagées
   app.js     routeur (#/...), démarrage, protection du stockage
 outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
@@ -95,6 +97,16 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Refus avant tout (`verifierExport`) : numéro au-delà de la capacité, liste trop longue, texte de plus de 32 767 caractères.
 - Tests (`tests/unit/export.test.js`) : aller-retour sur les trois fichiers, fichiers non modifiés identiques, rien d'autre que les cases de saisie ne change.
 
+### Rapport PDF (`#/rapport`)
+
+- Pas de bibliothèque PDF : l'écran affiche le rapport en HTML, le bouton appelle `window.print()` et la personne choisit « Enregistrer au format PDF ». `document.title` (« SURGILOG – Bilan … ») sert de nom de fichier proposé.
+- Période : toute la formation, année civile, mois, trimestre, année de formation ou dates libres. Le choix est gardé dans l'adresse (`#/rapport?periode=mois&annee=2026&mois=12`) : `lireChoix` / `parametresChoix` (`js/calculs/rapport.js`). Dates incohérentes = message et bouton désactivé.
+- Contenu (`contenuRapport`) : en-tête (interne, période, date d'édition), synthèse, niveaux, mois par mois (année par année au-delà de 24 mois ; au-delà de 12 mois, le tableau ne garde que les mois actifs), spécialité, établissement, service, inventaire avec objectifs (les interventions à objectif non commencées y figurent), cadre « Visa de l'encadreur ». **Aucune donnée patient ni texte libre** (diagnostic, difficultés, commentaires) : un test le vérifie.
+- Graphiques en SVG construits avec `s()` (pas de bibliothèque, pas d'attribut `style`).
+- Impression (`css/app.css`) : `@page` A4 portrait ; tout ce qui a la classe `non-imprime`, l'en-tête et la barre du bas sont cachés ; `break-inside: avoid` sur `.rapport-tete` (titre + graphique), `.insecable` (synthèse, tableaux de 14 lignes au plus : `LIGNES_INSECABLES`), le visa et les lignes ; l'en-tête des tableaux se répète sur chaque page.
+- Sur téléphone, l'inventaire cache la colonne Spécialité et la petite barre (le PDF les garde).
+- Tests : `tests/unit/rapport.test.js` (calculs) ; rendu vérifié avec Playwright `page.pdf()` (3 pages A4 avec les données TEST).
+
 ## Commandes
 
 ```
@@ -119,7 +131,7 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Étape 4 : sauvegarde et restauration JSON
 - [x] Étape 5 : import du classeur
 - [x] Étape 6 : export du classeur + test aller-retour
-- [ ] Étape 7 : rapport PDF
+- [x] Étape 7 : rapport PDF
 - [ ] Étape 8 : installation, sans connexion, mise à jour, tests Playwright
 - [ ] Étape 9 : vérification par l'utilisateur dans Google Drive
 - [ ] Étape 10 : après le « go », fusion dans `main` et activation de GitHub Pages

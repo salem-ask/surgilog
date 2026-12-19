@@ -2,7 +2,6 @@
 
 import { demarrer, etat } from './donnees/depot.js';
 import { h, remplacer } from './ui/dom.js';
-import { titre } from './ecrans/commun.js';
 import * as accueil from './ecrans/accueil.js';
 import * as operation from './ecrans/operation.js';
 import * as journal from './ecrans/journal.js';
@@ -11,14 +10,7 @@ import * as reglages from './ecrans/reglages.js';
 import { ecranListes, ecranListe } from './ecrans/listes.js';
 import * as sauvegarde from './ecrans/sauvegarde.js';
 import * as classeur from './ecrans/classeur.js';
-
-const enConstruction = (nom) => ({
-  afficher(conteneur) {
-    titre(nom);
-    remplacer(conteneur, h('div', { class: 'carte' }, h('h1', {}, nom), h('p', {}, 'Cet écran arrive dans une prochaine étape.')));
-    return {};
-  },
-});
+import * as rapport from './ecrans/rapport.js';
 
 /** Écrans de l'application : motif de l'adresse (#/…), module, entrée de menu active. */
 const ROUTES = [
@@ -27,7 +19,7 @@ const ROUTES = [
   { motif: /^\/operation\/([\w-]+)$/, ecran: operation, nav: 'journal' },
   { motif: /^\/journal$/, ecran: journal, nav: 'journal' },
   { motif: /^\/corriger$/, ecran: corriger, nav: 'accueil' },
-  { motif: /^\/rapport$/, ecran: enConstruction('Rapport'), nav: 'rapport' },
+  { motif: /^\/rapport$/, ecran: rapport, nav: 'rapport' },
   { motif: /^\/reglages$/, ecran: reglages, nav: 'reglages' },
   { motif: /^\/reglages\/listes$/, ecran: ecranListes, nav: 'reglages' },
   { motif: /^\/reglages\/liste\/(\w+)$/, ecran: ecranListe, nav: 'reglages' },
