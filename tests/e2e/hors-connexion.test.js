@@ -55,7 +55,7 @@ for (const appareil of ['telephone', 'ordinateur']) {
     const message = await saisirOperation(page, { intervention: 'Cholécystectomie', recherche: 'cholé' });
     assert.match(message, /INT-000001/);
     await page.goto(serveur.url + '#/journal');
-    await page.getByText('Cholécystectomie').first().waitFor();
+    await page.locator('.operation-titre', { hasText: 'Cholécystectomie' }).first().waitFor();
 
     // Réglages : l'app se dit prête sans connexion.
     await page.goto(serveur.url + '#/reglages');

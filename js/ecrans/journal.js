@@ -4,15 +4,42 @@
 import { surChangement } from '../donnees/depot.js';
 import { NIVEAUX_PARTICIPATION, MOIS } from '../donnees/modele.js';
 import { passeFiltres, pointsACorriger } from '../calculs/calculs.js';
-import { aujourdhui, libelleMois } from '../calculs/dates.js';
+import { aujourdhui, libelleMois, iso, finDeMois } from '../calculs/dates.js';
+import { comparerFr } from '../calculs/texte.js';
 import { h, remplacer, idUnique, pluriel } from '../ui/dom.js';
 import { vueActuelle, operationsDepuisLignes, carteOperation, valeursListe, titre } from './commun.js';
 
 const PAR_PAGE = 40;
 
 // Les filtres sont gardés tant que l'app est ouverte : on les retrouve en revenant d'une modification.
-const filtres = { recherche: '', debut: '', fin: '', specialite: '', niveau: '', etablissement: '', service: '' };
+// « mois » (un mois de toutes les années) n'arrive que depuis l'inventaire.
+const filtres = { recherche: '', debut: '', fin: '', specialite: '', intervention: '', niveau: '', etablissement: '', service: '', mois: '' };
+const CLES_FILTRES = ['debut', 'fin', 'specialite', 'intervention', 'niveau', 'etablissement', 'service', 'mois'];
 let pages = 1;
+
+/**
+ * Filtres reçus dans l'adresse (#/journal?intervention=…&annee=2026&mois=12…), depuis l'inventaire :
+ * ils remplacent les filtres en cours. Une année (et un mois) devient des dates Du / Au.
+ * Renvoie vrai si l'adresse contenait des filtres.
+ */
+function filtresDepuisAdresse(requete) {
+  if (!requete) return false;
+  const cles = ['intervention', 'specialite', 'niveau', 'etablissement', 'service', 'annee', 'mois'];
+  if (!cles.some((k) => requete.get(k))) return false;
+  for (const k of [...CLES_FILTRES, 'recherche']) filtres[k] = '';
+  for (const k of ['intervention', 'specialite', 'niveau', 'etablissement', 'service']) filtres[k] = requete.get(k) || '';
+  const annee = Number(requete.get('annee'));
+  const mois = Number(requete.get('mois'));
+  const moisValide = Number.isInteger(mois) && mois >= 1 && mois <= 12;
+  if (Number.isInteger(annee) && annee >= 1900 && annee <= 2999) {
+    filtres.debut = iso(annee, moisValide ? mois : 1, 1);
+    filtres.fin = moisValide ? finDeMois(filtres.debut) : iso(annee, 12, 31);
+  } else if (moisValide) {
+    filtres.mois = String(mois);
+  }
+  pages = 1;
+  return true;
+}
 
 function menu(etiquette, cle, options) {
   const id = idUnique('filtre');
@@ -30,8 +57,12 @@ function champDate(etiquette, cle) {
   return h('div', { class: 'champ' }, h('label', { for: id }, etiquette), input);
 }
 
-export function afficher(conteneur) {
+export function afficher(conteneur, { requete } = {}) {
   titre('Journal');
+  if (filtresDepuisAdresse(requete)) {
+    // L'adresse redevient #/journal : en revenant d'une opération, on retrouve les filtres choisis ensuite.
+    history.replaceState(null, '', '#/journal');
+  }
   const zoneResultats = h('div', { 'aria-live': 'polite' });
   const idRecherche = idUnique('recherche');
   const recherche = h('input', {
@@ -45,7 +76,7 @@ export function afficher(conteneur) {
   });
 
   function filtresActifs() {
-    return ['debut', 'fin', 'specialite', 'niveau', 'etablissement', 'service'].filter((k) => filtres[k]).length;
+    return CLES_FILTRES.filter((k) => filtres[k]).length;
   }
   const resumeFiltres = h('span', { class: 'facultatif' });
   const zoneFiltres = h('div', { class: 'repli-contenu' });
@@ -58,16 +89,19 @@ export function afficher(conteneur) {
     const etablissements = [...new Set([...valeursListe('etablissements'), ...vue.lignes.map((l) => l.etablissement).filter(Boolean)])];
     const services = [...new Set([...valeursListe('services'), ...vue.lignes.map((l) => l.service).filter(Boolean)])];
     const specialites = [...new Set([...valeursListe('specialites'), ...vue.lignes.map((l) => l.specialite).filter(Boolean)])];
+    const interventions = [...new Set([...vue.lignes.map((l) => l.nom).filter(Boolean), filtres.intervention].filter(Boolean))].sort(comparerFr);
     remplacer(zoneFiltres,
       h('div', { class: 'ligne-champs' }, champDate('Du', 'debut'), champDate('Au', 'fin')),
+      filtres.mois ? h('p', { class: 'message message-info' }, `Mois de ${MOIS[Number(filtres.mois) - 1].toLowerCase()}, toutes les années (choisi dans l’inventaire).`) : null,
       menu('Spécialité', 'specialite', specialites),
+      menu('Intervention', 'intervention', interventions),
       menu('Niveau de participation', 'niveau', NIVEAUX_PARTICIPATION),
       menu('Établissement', 'etablissement', etablissements),
       menu('Service', 'service', services),
       h('button', {
         type: 'button', class: 'bouton',
         onclick: () => {
-          for (const k of Object.keys(filtres)) if (k !== 'recherche') filtres[k] = '';
+          for (const k of CLES_FILTRES) filtres[k] = '';
           pages = 1;
           rendreFiltres();
           rendreResultats();

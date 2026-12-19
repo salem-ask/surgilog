@@ -9,6 +9,7 @@ import {
   estDateIso, anneesPleines, ajouterMois, ajouterJours, finDeMois, iso, decomposer, versFr,
 } from './dates.js';
 import { comparerFr, correspond } from './texte.js';
+import { stagesDates, stageDe } from './stages.js';
 
 export const actif = (r) => r && !r.supprimeLe;
 
@@ -64,6 +65,7 @@ export function construireVue(donnees) {
   const listes = listesActives(donnees.listes);
   const index = indexInterventions(listes);
   const debut = donnees.reglages?.dateDebut || null;
+  const stages = stagesDates(donnees.stages);
 
   const lignes = [];
   const lignesParId = new Map();
@@ -85,6 +87,7 @@ export function construireVue(donnees) {
       encadreur: op.encadreur || null,
       specialite: specialiteDe(itv.nom, index),
       annee: anneeFormation(op.date, debut),
+      stage: stageDe(op.date, stages),
     };
     lignes.push(ligne);
     lignesParId.set(itv.id, ligne);
@@ -98,7 +101,11 @@ export function construireVue(donnees) {
   }
   gestes.sort((a, b) => (a.geste.numero || 0) - (b.geste.numero || 0));
 
-  return { operations, lignes, lignesParId, gestes, listes, index, debut };
+  const actifs = (t) => valeurs(donnees[t]).filter(actif);
+  return {
+    operations, lignes, lignesParId, gestes, listes, index, debut, stages,
+    fiches: actifs('fiches'), notes: actifs('notes'), evaluations: actifs('evaluations'),
+  };
 }
 
 /** Tri du journal : date la plus récente d'abord, puis numéro décroissant. */
@@ -224,6 +231,56 @@ export function inventaire(lignes, index) {
   for (const g of resultat) g.progression = g.objectif ? g.realisees / g.objectif : null;
   resultat.sort((a, b) => b.total - a.total || comparerFr(a.nom, b.nom));
   return resultat;
+}
+
+/**
+ * Ajoute à l'inventaire les interventions de la liste qui ont un objectif mais aucune ligne
+ * (« pas encore faites »). garder(el, specialite) choisit celles qui passent les filtres.
+ */
+export function completerObjectifs(groupes, listeInterventions, garder = () => true) {
+  const resultat = [...groupes];
+  const presentes = new Set(resultat.map((g) => cle(g.nom)));
+  for (const el of listeInterventions || []) {
+    const objectif = Number(el.objectif);
+    if (!(objectif > 0) || presentes.has(cle(el.valeur))) continue;
+    const specialite = el.specialite || NON_CLASSEE;
+    if (!garder(el, specialite)) continue;
+    presentes.add(cle(el.valeur));
+    resultat.push({
+      nom: el.valeur, specialite, parNiveau: NIVEAUX_PARTICIPATION.map(() => 0),
+      sansNiveau: 0, total: 0, realisees: 0, objectif, progression: 0,
+    });
+  }
+  return resultat;
+}
+
+/** Résumé des objectifs d'un inventaire : combien en ont un, combien sont atteints. */
+export function resumeObjectifs(groupes) {
+  const avecObjectif = groupes.filter((g) => g.objectif);
+  return { total: avecObjectif.length, atteints: avecObjectif.filter((g) => g.realisees >= g.objectif).length };
+}
+
+/**
+ * Écran « Inventaire et objectifs » (comme « 07 Inventaire chirurgical ») : les interventions qui
+ * passent les filtres (spécialité, intervention, année, mois, établissement, service), et, si
+ * avecObjectifs, celles qui ont un objectif mais pas encore de ligne.
+ */
+export function inventaireFiltre(vue, filtres = {}, { avecObjectifs = true } = {}) {
+  const lignes = vue.lignes.filter((l) => l.nom && passeFiltres(l, filtres));
+  let groupes = inventaire(lignes, vue.index);
+  if (avecObjectifs) {
+    groupes = completerObjectifs(groupes, vue.listes.interventions, (el, specialite) =>
+      (!filtres.specialite || specialite === filtres.specialite) && (!filtres.intervention || el.valeur === filtres.intervention));
+  }
+  const parNiveau = NIVEAUX_PARTICIPATION.map((niveau) => lignes.filter((l) => l.niveau === niveau).length);
+  return {
+    groupes,
+    interventions: lignes.length,
+    realisees: lignes.filter((l) => estRealisee(l.niveau)).length,
+    parNiveau,
+    sansNiveau: lignes.filter((l) => !l.niveau).length,
+    objectifs: resumeObjectifs(groupes),
+  };
 }
 
 // ---------------------------------------------------------------- périodes

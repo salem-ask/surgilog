@@ -261,6 +261,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 }
 .rappel::before { content: "🔒"; font-size: 0.85rem; }
 .ligne-champs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* Les champs de date ne débordent pas de leur colonne sur un petit téléphone. */
+.ligne-champs > * { min-width: 0; }
+.ligne-champs input, .ligne-champs select { min-width: 0; max-width: 100%; }
 
 /* raccourcis de date */
 .raccourcis { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
@@ -645,6 +648,48 @@ dialog.dialogue::backdrop { background: rgba(15, 30, 50, 0.55); }
 .choix-import .bouton { margin-top: 4px; }
 .zone-resultat:not(:empty) { margin-top: 12px; }
 
+/* ------------------------------------------------------------ suivi */
+.tuiles-suivi { list-style: none; margin: 0 0 var(--marge); padding: 0; display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 560px) { .tuiles-suivi { grid-template-columns: 1fr 1fr; } }
+.tuile-suivi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  min-height: 88px;
+  padding: 14px 16px;
+  border-radius: var(--rayon);
+  background: var(--blanc);
+  box-shadow: var(--ombre);
+  border-left: 5px solid var(--principal);
+  color: inherit;
+  text-decoration: none;
+}
+a.tuile-suivi:hover .tuile-suivi-titre { text-decoration: underline; }
+.tuile-suivi-titre { font-size: 1.1rem; font-weight: 700; color: var(--principal); }
+.tuile-suivi-texte { font-size: 0.9rem; }
+.tuile-suivi-chiffre { font-size: 0.875rem; color: var(--gris); font-weight: 600; }
+.tuile-bientot { border-left-color: var(--bord); box-shadow: none; border: 1px dashed var(--bord-fort); border-left-width: 5px; }
+.tuile-bientot .tuile-suivi-titre { color: var(--gris); }
+
+/* ------------------------------------------------------------ inventaire */
+.tuiles-inventaire { grid-template-columns: repeat(3, 1fr); }
+.legende-niveaux { margin: 0 0 12px; gap: 4px 12px; }
+.legende-niveau { display: inline-flex; align-items: center; gap: 4px; }
+.legende-niveaux .pastille { background: var(--couleur-niveau); border: 1px solid var(--bord-fort); }
+.inventaire-ligne { display: block; padding: 12px 0; color: inherit; text-decoration: none; }
+a.inventaire-ligne:hover .inventaire-nom { text-decoration: underline; }
+.inventaire-entete { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.inventaire-nom { font-weight: 600; color: var(--principal); overflow-wrap: anywhere; }
+.inventaire-total { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.inventaire-detail { font-size: 0.85rem; color: var(--gris); }
+.barre-niveaux { display: block; width: 100%; height: 10px; margin: 6px 0 4px; border-radius: 3px; }
+.inventaire-objectif { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 0.875rem; }
+.barre-objectif { width: 100%; height: 8px; }
+.badge-succes { background: var(--succes-fond); color: var(--succes); border-color: transparent; }
+.case { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 8px 0; cursor: pointer; }
+.case input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--principal); }
+
 /* ------------------------------------------------------------ rapport PDF */
 .grille-periode { display: grid; grid-template-columns: 1fr; gap: 0 12px; }
 @media (min-width: 560px) { .grille-periode { grid-template-columns: 1fr 1fr; } }
@@ -698,6 +743,13 @@ dialog.dialogue::backdrop { background: rgba(15, 30, 50, 0.55); }
   .tableau-inventaire .barre-progression { display: none; }
   .tableau-inventaire th, .tableau-inventaire td { padding-left: 4px; padding-right: 4px; }
   .tableau-inventaire td:first-child { min-width: 7em; }
+}
+
+.mention-validee { color: var(--succes); font-weight: 700; white-space: nowrap; }
+.bloc { display: block; }
+@media screen and (max-width: 560px) {
+  .tableau-competences { font-size: 0.8125rem; }
+  .tableau-competences th, .tableau-competences td { padding-left: 4px; padding-right: 4px; }
 }
 
 .visa { border: 2px solid var(--principal); border-radius: 8px; padding: 12px 14px; margin-top: 8px; }

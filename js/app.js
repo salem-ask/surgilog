@@ -11,6 +11,8 @@ import { ecranListes, ecranListe } from './ecrans/listes.js';
 import * as sauvegarde from './ecrans/sauvegarde.js';
 import * as classeur from './ecrans/classeur.js';
 import * as rapport from './ecrans/rapport.js';
+import * as suivi from './ecrans/suivi.js';
+import * as inventaire from './ecrans/inventaire.js';
 import { preparerInstallation } from './installation.js';
 
 /** Écrans de l'application : motif de l'adresse (#/…), module, entrée de menu active. */
@@ -20,7 +22,9 @@ const ROUTES = [
   { motif: /^\/operation\/([\w-]+)$/, ecran: operation, nav: 'journal' },
   { motif: /^\/journal$/, ecran: journal, nav: 'journal' },
   { motif: /^\/corriger$/, ecran: corriger, nav: 'accueil' },
-  { motif: /^\/rapport$/, ecran: rapport, nav: 'rapport' },
+  { motif: /^\/suivi$/, ecran: suivi, nav: 'suivi' },
+  { motif: /^\/inventaire$/, ecran: inventaire, nav: 'suivi' },
+  { motif: /^\/rapport$/, ecran: rapport, nav: 'suivi' },
   { motif: /^\/reglages$/, ecran: reglages, nav: 'reglages' },
   { motif: /^\/reglages\/listes$/, ecran: ecranListes, nav: 'reglages' },
   { motif: /^\/reglages\/liste\/(\w+)$/, ecran: ecranListe, nav: 'reglages' },

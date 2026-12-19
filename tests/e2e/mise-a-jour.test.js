@@ -49,7 +49,7 @@ test('nouvelle version : bandeau, mise à jour, migration, rien de perdu', { ski
   // Un deuxième onglet reste ouvert sur l'ancienne version.
   const autre = await contexte.newPage();
   await autre.goto(serveur.url + '#/journal');
-  await autre.getByText('Appendicectomie').first().waitFor();
+  await autre.locator('.operation-titre', { hasText: 'Appendicectomie' }).first().waitFor();
 
   // Une saisie en cours, pas encore enregistrée.
   await remplirOperation(page, { intervention: 'Cholécystectomie', recherche: 'cholé', niveau: 'Assistance' });
@@ -89,7 +89,7 @@ export const VERSION_BASE`));
   // Migration appliquée, opération toujours là, anciens fichiers effacés.
   assert.deepEqual(await lireBase(page), { version: 2, essai: { cle: 'essai-migration', fait: true } });
   await page.goto(serveur.url + '#/journal');
-  await page.getByText('Appendicectomie').first().waitFor();
+  await page.locator('.operation-titre', { hasText: 'Appendicectomie' }).first().waitFor();
   assert.deepEqual(await page.evaluate(() => caches.keys()), [`surgilog-${NOUVELLE}`]);
 
   // L'autre onglet est prévenu, puis passe à la nouvelle version en rechargeant.

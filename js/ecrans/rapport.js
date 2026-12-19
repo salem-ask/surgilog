@@ -1,17 +1,20 @@
-// Rapport PDF : le bilan d'une période, à imprimer ou à enregistrer en PDF (Imprimer → Enregistrer
-// au format PDF), sur Android comme sur ordinateur. Sans bibliothèque : une page avec un style
-// d'impression A4 (css/app.css, @media print). Aucune donnée patient : ni diagnostic, ni texte libre.
+// Bilans et rapport PDF : le bilan d'une période, à imprimer ou à enregistrer en PDF (Imprimer →
+// Enregistrer au format PDF), sur Android comme sur ordinateur. Sans bibliothèque : une page avec un
+// style d'impression A4 (css/app.css, @media print). Aucune donnée patient : ni diagnostic, ni texte
+// libre (commentaires, contenu des notes et des fiches, objectifs et bilans de stage).
 
 import { etat } from '../donnees/depot.js';
 import { NIVEAUX_PARTICIPATION, MOIS, NON_CLASSEE } from '../donnees/modele.js';
 import { TYPES_PERIODE, anneesConnues, anneeFormation } from '../calculs/calculs.js';
 import { contenuRapport, choixParDefaut, lireChoix, parametresChoix } from '../calculs/rapport.js';
+import { STATUTS_EVALUATION } from '../calculs/competences.js';
+import { nomStage, datesStage } from '../calculs/stages.js';
 import { aujourdhui, versFr, libelleMois } from '../calculs/dates.js';
 import { h, s, remplacer, idUnique, nombre, pourcentage } from '../ui/dom.js';
 import { vueActuelle, titre } from './commun.js';
 
 /** Couleurs des niveaux de participation, du plus clair au plus foncé (comme le classeur). */
-const COULEURS_NIVEAUX = ['#EEF6F3', '#D3EEE7', '#AEDDD0', '#7CC4B1', '#1F7D6A', '#0E5F52'];
+export const COULEURS_NIVEAUX = ['#EEF6F3', '#D3EEE7', '#AEDDD0', '#7CC4B1', '#1F7D6A', '#0E5F52'];
 const COULEUR = '#1D7A67';
 const COULEUR_CLAIRE = '#7CC4B1';
 const COULEUR_FONCEE = '#0E5F52';
@@ -135,7 +138,7 @@ function barreProgression(progression) {
 // ------------------------------------------------------------ le rapport
 
 function rapport(contenu, { jour, nomInterne }) {
-  const { periode, stats, evolution, parAnnee, inventaire, objectifs } = contenu;
+  const { periode, stats, evolution, parAnnee, inventaire, objectifs, evaluations, competences, notes, fiches, stages, horsStage } = contenu;
   const entete = h('header', { class: 'rapport-entete' },
     h('p', { class: 'rapport-marque' }, 'SURGILOG'),
     h('h2', { class: 'rapport-titre' }, 'Bilan de formation chirurgicale'),
@@ -152,77 +155,123 @@ function rapport(contenu, { jour, nomInterne }) {
       h('p', { class: 'visa-signature' }, 'Signature et cachet :')));
   const pied = h('p', { class: 'rapport-pied' }, `Établi avec SURGILOG le ${versFr(jour)}. Ce bilan ne contient aucune donnée patient.`);
 
-  if (!stats.interventions) {
+  if (contenu.vide) {
     return h('article', { class: 'rapport', 'aria-label': 'Rapport' }, entete,
-      h('p', { class: 'rapport-vide' }, 'Aucune intervention enregistrée pendant cette période.'), pied);
+      h('p', { class: 'rapport-vide' }, 'Aucune intervention, évaluation ni note enregistrée pendant cette période.'), pied);
   }
 
-  const synthese = [
-    ['Interventions enregistrées', nombre(stats.interventions)],
-    ['dont réalisées (supervision directe, indirecte ou autonomie)', `${nombre(stats.realisees)} (${pourcentage(stats.realisees / stats.interventions)})`],
-    ['Opérations', nombre(stats.operations)],
-    ['Gestes techniques enregistrés', nombre(stats.gestes)],
-    ['Répétitions de gestes (case vide = 1)', nombre(stats.repetitions)],
-    ['Spécialités pratiquées', nombre(stats.specialites)],
-    ['Établissements fréquentés', nombre(stats.etablissements)],
-    ['Temps opératoire cumulé (une fois par opération)', `${nombre(stats.heures, 1)} h`],
-  ];
-  if (objectifs.total) synthese.push(['Objectifs atteints (inventaire)', `${nombre(objectifs.atteints)} sur ${nombre(objectifs.total)}`]);
-  if (stats.sansNiveau) synthese.push(['Interventions sans niveau de participation', nombre(stats.sansNiveau)]);
+  // Les sections sont numérotées dans l'ordre où elles apparaissent.
+  let numero = 0;
+  const sec = (...args) => { numero += 1; return section(numero, ...args); };
+  const avecInterventions = stats.interventions > 0;
 
-  const niveaux = stats.parNiveau.map((n, i) => ({ libelle: n.niveau, valeur: n.interventions, couleur: COULEURS_NIVEAUX[i], texteValeur: `${n.interventions} (${pourcentage(n.part)})` }));
-  const totalEvolution = evolution.reduce((t, e) => ({
-    interventions: t.interventions + e.interventions, realisees: t.realisees + e.realisees, gestes: t.gestes + e.gestes,
-  }), { interventions: 0, realisees: 0, gestes: 0 });
-  const libelleEvolution = (e) => (parAnnee ? e.cle : libelleMois(e.cle, MOIS));
-  // Sur une longue période, le tableau ne garde que les mois avec une activité (le graphique les montre tous).
-  const moisActifs = !parAnnee && evolution.length > 12;
-  const lignesEvolution = moisActifs ? evolution.filter((e) => e.interventions || e.gestes) : evolution;
+  const synthese = [['Interventions enregistrées', nombre(stats.interventions)]];
+  if (avecInterventions) {
+    synthese.push(
+      ['dont réalisées (supervision directe, indirecte ou autonomie)', `${nombre(stats.realisees)} (${pourcentage(stats.realisees / stats.interventions)})`],
+      ['Opérations', nombre(stats.operations)],
+      ['Gestes techniques enregistrés', nombre(stats.gestes)],
+      ['Répétitions de gestes (case vide = 1)', nombre(stats.repetitions)],
+      ['Spécialités pratiquées', nombre(stats.specialites)],
+      ['Établissements fréquentés', nombre(stats.etablissements)],
+      ['Temps opératoire cumulé (une fois par opération)', `${nombre(stats.heures, 1)} h`],
+    );
+    if (objectifs.total) synthese.push(['Objectifs atteints (inventaire)', `${nombre(objectifs.atteints)} sur ${nombre(objectifs.total)}`]);
+    if (stats.sansNiveau) synthese.push(['Interventions sans niveau de participation', nombre(stats.sansNiveau)]);
+  }
+  synthese.push(
+    ['Évaluations de compétences', nombre(competences.evaluations)],
+    ['Compétences validées par un encadreur', nombre(competences.validees)],
+    ['Notes rédigées', nombre(notes)],
+  );
+  if (fiches) synthese.push(['Fiches d’interventions rédigées (toutes périodes)', nombre(fiches)]);
 
-  return h('article', { class: 'rapport', 'aria-label': 'Rapport' },
-    entete,
-    section(1, 'Synthèse', {
+  const sections = [
+    sec('Synthèse', {
       tete: tableau([{ titre: 'Indicateur' }, { titre: 'Valeur', nombre: true }], synthese, { classe: 'tableau-synthese' }),
       insecable: true,
     }),
-    section(2, 'Par niveau de participation',
-      { tete: barresHorizontales(niveaux, { titre: 'Interventions par niveau de participation' }) },
-      tableau([{ titre: 'Niveau' }, { titre: 'Interventions', nombre: true }, { titre: 'Part', nombre: true }],
-        stats.parNiveau.map((n) => [n.niveau, nombre(n.interventions), pourcentage(n.part)]),
-        { total: ['Total', nombre(stats.interventions - stats.sansNiveau), stats.interventions > stats.sansNiveau ? '100 %' : ''] })),
-    section(3, parAnnee ? 'Année par année' : 'Mois par mois', {
-      tete: [
-        colonnes(evolution, { parAnnee, titre: parAnnee ? 'Interventions par année' : 'Interventions par mois' }),
-        h('p', { class: 'legende' },
-          h('span', { class: 'pastille pastille-claire' }), 'Interventions ', h('span', { class: 'pastille pastille-foncee' }), 'dont réalisées'),
-      ],
-    },
-      moisActifs ? h('p', { class: 'aide' }, 'Tableau : seulement les mois avec au moins une intervention ou un geste.') : null,
-      tableau([{ titre: parAnnee ? 'Année' : 'Mois' }, { titre: 'Interventions', nombre: true }, { titre: 'Réalisées', nombre: true }, { titre: 'Gestes', nombre: true }],
-        lignesEvolution.map((e) => [libelleEvolution(e), nombre(e.interventions), nombre(e.realisees), nombre(e.gestes)]),
-        { total: ['Total', nombre(totalEvolution.interventions), nombre(totalEvolution.realisees), nombre(totalEvolution.gestes)] })),
-    section(4, 'Par spécialité', {
-      tete: barresHorizontales(stats.parSpecialite.slice(0, BARRES_MAX).map((g) => ({ libelle: g.cle, valeur: g.interventions })),
-        { titre: 'Interventions par spécialité' }),
-    },
-      stats.parSpecialite.length > BARRES_MAX ? h('p', { class: 'aide' }, `Graphique : les ${BARRES_MAX} spécialités les plus fréquentes.`) : null,
-      repartitionTableau('Spécialité', stats.parSpecialite)),
-    section(5, 'Par établissement', { insecable: stats.parEtablissement.length <= LIGNES_INSECABLES },
-      repartitionTableau('Établissement', stats.parEtablissement)),
-    section(6, 'Par service', { insecable: stats.parService.length <= LIGNES_INSECABLES },
-      repartitionTableau('Service', stats.parService)),
-    section(7, 'Inventaire par intervention', {
-      tete: h('p', { class: 'aide' }, 'Chaque intervention compte une fois, quel que soit le nombre de gestes. Atteint = réalisées pendant la période ÷ objectif.'),
-      insecable: inventaire.length <= LIGNES_INSECABLES,
+  ];
+
+  if (avecInterventions) {
+    const niveaux = stats.parNiveau.map((n, i) => ({ libelle: n.niveau, valeur: n.interventions, couleur: COULEURS_NIVEAUX[i], texteValeur: `${n.interventions} (${pourcentage(n.part)})` }));
+    const totalEvolution = evolution.reduce((t, e) => ({
+      interventions: t.interventions + e.interventions, realisees: t.realisees + e.realisees, gestes: t.gestes + e.gestes,
+    }), { interventions: 0, realisees: 0, gestes: 0 });
+    const libelleEvolution = (e) => (parAnnee ? e.cle : libelleMois(e.cle, MOIS));
+    // Sur une longue période, le tableau ne garde que les mois avec une activité (le graphique les montre tous).
+    const moisActifs = !parAnnee && evolution.length > 12;
+    const lignesEvolution = moisActifs ? evolution.filter((e) => e.interventions || e.gestes) : evolution;
+
+    sections.push(
+      sec('Par niveau de participation',
+        { tete: barresHorizontales(niveaux, { titre: 'Interventions par niveau de participation' }) },
+        tableau([{ titre: 'Niveau' }, { titre: 'Interventions', nombre: true }, { titre: 'Part', nombre: true }],
+          stats.parNiveau.map((n) => [n.niveau, nombre(n.interventions), pourcentage(n.part)]),
+          { total: ['Total', nombre(stats.interventions - stats.sansNiveau), stats.interventions > stats.sansNiveau ? '100 %' : ''] })),
+      sec(parAnnee ? 'Année par année' : 'Mois par mois', {
+        tete: [
+          colonnes(evolution, { parAnnee, titre: parAnnee ? 'Interventions par année' : 'Interventions par mois' }),
+          h('p', { class: 'legende' },
+            h('span', { class: 'pastille pastille-claire' }), 'Interventions ', h('span', { class: 'pastille pastille-foncee' }), 'dont réalisées'),
+        ],
+      },
+        moisActifs ? h('p', { class: 'aide' }, 'Tableau : seulement les mois avec au moins une intervention ou un geste.') : null,
+        tableau([{ titre: parAnnee ? 'Année' : 'Mois' }, { titre: 'Interventions', nombre: true }, { titre: 'Réalisées', nombre: true }, { titre: 'Gestes', nombre: true }],
+          lignesEvolution.map((e) => [libelleEvolution(e), nombre(e.interventions), nombre(e.realisees), nombre(e.gestes)]),
+          { total: ['Total', nombre(totalEvolution.interventions), nombre(totalEvolution.realisees), nombre(totalEvolution.gestes)] })),
+      sec('Par spécialité', {
+        tete: barresHorizontales(stats.parSpecialite.slice(0, BARRES_MAX).map((g) => ({ libelle: g.cle, valeur: g.interventions })),
+          { titre: 'Interventions par spécialité' }),
+      },
+        stats.parSpecialite.length > BARRES_MAX ? h('p', { class: 'aide' }, `Graphique : les ${BARRES_MAX} spécialités les plus fréquentes.`) : null,
+        repartitionTableau('Spécialité', stats.parSpecialite)),
+      sec('Par établissement', { insecable: stats.parEtablissement.length <= LIGNES_INSECABLES },
+        repartitionTableau('Établissement', stats.parEtablissement)),
+      sec('Par service', { insecable: stats.parService.length <= LIGNES_INSECABLES },
+        repartitionTableau('Service', stats.parService)),
+      sec('Inventaire par intervention', {
+        tete: h('p', { class: 'aide' }, 'Chaque intervention compte une fois, quel que soit le nombre de gestes. Atteint = réalisées pendant la période ÷ objectif.'),
+        insecable: inventaire.length <= LIGNES_INSECABLES,
+      },
+        tableau(
+          [{ titre: 'Intervention' }, { titre: 'Spécialité' }, { titre: 'Total', nombre: true }, { titre: 'Réalisées', nombre: true },
+            { titre: 'Objectif', nombre: true }, { titre: 'Atteint', nombre: true }],
+          inventaire.map((g) => [g.nom, g.specialite === NON_CLASSEE ? h('span', { class: 'discret' }, NON_CLASSEE) : g.specialite,
+            nombre(g.total), nombre(g.realisees), g.objectif ? nombre(g.objectif) : '–', barreProgression(g.progression)]),
+          { classe: 'tableau-inventaire' })),
+    );
+  }
+
+  if (evaluations.length) {
+    sections.push(sec('Compétences évaluées pendant la période', {
+      tete: h('p', { class: 'aide' }, 'Une compétence n’est validée qu’avec le niveau « Validé par l’encadreur », le nom de l’encadreur et la date.'),
+      insecable: evaluations.length <= LIGNES_INSECABLES,
     },
       tableau(
-        [{ titre: 'Intervention' }, { titre: 'Spécialité' }, { titre: 'Total', nombre: true }, { titre: 'Réalisées', nombre: true },
-          { titre: 'Objectif', nombre: true }, { titre: 'Atteint', nombre: true }],
-        inventaire.map((g) => [g.nom, g.specialite === NON_CLASSEE ? h('span', { class: 'discret' }, NON_CLASSEE) : g.specialite,
-          nombre(g.total), nombre(g.realisees), g.objectif ? nombre(g.objectif) : '–', barreProgression(g.progression)]),
-        { classe: 'tableau-inventaire' })),
-    visa,
-    pied);
+        [{ titre: 'Compétence et date' }, { titre: 'Niveau' }, { titre: 'Évaluée par' }],
+        evaluations.map((e) => [
+          [e.competence, h('span', { class: 'discret bloc' }, versFr(e.date))],
+          [e.niveau || '–',
+            e.statut === STATUTS_EVALUATION.validee ? h('span', { class: 'mention-validee' }, ' ✓ validée') : null,
+            e.statut === STATUTS_EVALUATION.incomplete ? h('span', { class: 'discret' }, ' (non validée : sans encadreur)') : null],
+          e.encadreur || STATUTS_EVALUATION.auto,
+        ]),
+        { classe: 'tableau-competences' })));
+  }
+
+  if (stages.length) {
+    const lignesStages = stages.map(({ stage, interventions }) => [
+      [nomStage(stage), stage.specialite ? h('span', { class: 'discret bloc' }, stage.specialite) : null],
+      datesStage(stage),
+      nombre(interventions),
+    ]);
+    if (horsStage) lignesStages.push([h('span', { class: 'discret' }, 'Hors stage'), '', nombre(horsStage)]);
+    sections.push(sec('Stages de la période', { insecable: lignesStages.length <= LIGNES_INSECABLES },
+      tableau([{ titre: 'Stage' }, { titre: 'Dates' }, { titre: 'Interventions', nombre: true }], lignesStages)));
+  }
+
+  return h('article', { class: 'rapport', 'aria-label': 'Rapport' }, entete, sections, visa, pied);
 }
 
 // ------------------------------------------------------------ choix de la période
@@ -242,7 +291,7 @@ function champDate(etiquette, valeur, surChange) {
 }
 
 export function afficher(conteneur, { requete }) {
-  titre('Rapport');
+  titre('Bilans');
   const jour = aujourdhui();
   const vue = vueActuelle();
   const base = dernierChoix || choixParDefaut(jour, vue.debut);
@@ -301,8 +350,8 @@ export function afficher(conteneur, { requete }) {
 
   remplacer(conteneur,
     h('section', { class: 'carte non-imprime', 'aria-labelledby': 'titre-rapport' },
-      h('h1', { id: 'titre-rapport' }, 'Rapport PDF'),
-      h('p', {}, 'Le bilan d’une période, à imprimer ou à enregistrer en PDF pour ton encadreur. Il ne contient aucune donnée patient : ni diagnostic, ni commentaire.'),
+      h('h1', { id: 'titre-rapport' }, 'Bilans et rapport PDF'),
+      h('p', {}, 'Le bilan d’une période, à imprimer ou à enregistrer en PDF pour ton encadreur. Il ne contient aucune donnée patient : ni diagnostic, ni commentaire, ni contenu de note.'),
       zoneChamps,
       bouton,
       h('p', { class: 'aide' }, 'Puis choisis « Enregistrer au format PDF » comme imprimante (sur Android comme sur ordinateur).'),

@@ -1,9 +1,14 @@
 // Contenu du rapport PDF : le bilan d'une période, comme « 08 Bilan et rapports » du classeur,
-// complété par l'inventaire et ses objectifs. Aucune donnée patient : ni diagnostic, ni texte libre.
+// complété par l'inventaire et ses objectifs, les compétences évaluées et les stages.
+// Aucune donnée patient : ni diagnostic, ni texte libre (commentaires, notes, fiches, bilans de stage).
 // Fonctions pures, testées avec node --test.
 
-import { NIVEAUX_PARTICIPATION, NON_CLASSEE } from '../donnees/modele.js';
-import { TYPES_PERIODE, bornesPeriode, statistiques, anneeFormation } from './calculs.js';
+import { NON_CLASSEE } from '../donnees/modele.js';
+import {
+  TYPES_PERIODE, bornesPeriode, statistiques, anneeFormation, completerObjectifs, resumeObjectifs,
+} from './calculs.js';
+import { evaluationsDeLaPeriode, STATUTS_EVALUATION } from './competences.js';
+import { stagesDeLaPeriode } from './stages.js';
 import { estDateIso } from './dates.js';
 import { comparerFr } from './texte.js';
 
@@ -11,7 +16,6 @@ import { comparerFr } from './texte.js';
 export const MOIS_MAX_DETAIL = 24;
 
 const TYPES = new Set(TYPES_PERIODE.map(([t]) => t));
-const cle = (t) => String(t ?? '').trim().toLowerCase();
 
 /** Choix de période proposé au départ : toute la formation, avec les autres cases déjà remplies. */
 export function choixParDefaut(jour, debutFormation) {
@@ -68,12 +72,14 @@ function comparerInventaire(a, b) {
 /**
  * Tout ce que montre le rapport pour une période.
  * Renvoie null si la période est incomplète, sinon
- * { periode: { debut, fin, libelle }, stats, evolution, parAnnee, inventaire, objectifs: { total, atteints } }.
+ * { periode: { debut, fin, libelle }, stats, evolution, parAnnee, inventaire, objectifs: { total, atteints },
+ *   evaluations, competences: { evaluations, validees }, notes, fiches, stages, horsStage, vide }.
  */
 export function contenuRapport(vue, choix, { jour }) {
   const periode = bornesPeriode(choix, { debutFormation: vue.debut, lignes: vue.lignes, jour });
   if (!periode) return null;
-  const stats = statistiques(vue, periode.debut, periode.fin);
+  const { debut, fin } = periode;
+  const stats = statistiques(vue, debut, fin);
 
   // Évolution : mois par mois, ou année par année si la période est longue.
   const parAnnee = stats.parMois.length > MOIS_MAX_DETAIL;
@@ -92,19 +98,16 @@ export function contenuRapport(vue, choix, { jour }) {
   }
 
   // Inventaire : les interventions de la période, puis celles qui ont un objectif mais pas encore de ligne.
-  const inventaire = [...stats.inventaire];
-  const presentes = new Set(inventaire.map((g) => cle(g.nom)));
-  for (const el of vue.listes.interventions || []) {
-    const objectif = Number(el.objectif);
-    if (!(objectif > 0) || presentes.has(cle(el.valeur))) continue;
-    presentes.add(cle(el.valeur));
-    inventaire.push({
-      nom: el.valeur, specialite: el.specialite || NON_CLASSEE, parNiveau: NIVEAUX_PARTICIPATION.map(() => 0),
-      sansNiveau: 0, total: 0, realisees: 0, objectif, progression: 0,
-    });
-  }
+  const inventaire = completerObjectifs(stats.inventaire, vue.listes.interventions);
   inventaire.sort(comparerInventaire);
-  const avecObjectif = inventaire.filter((g) => g.objectif);
+
+  // Compétences évaluées pendant la période (sans les commentaires), notes, fiches et stages.
+  const dans = (d) => estDateIso(d) && d >= debut && d <= fin;
+  const evaluations = evaluationsDeLaPeriode(vue.evaluations || [], debut, fin);
+  const validees = new Set(evaluations.filter((e) => e.statut === STATUTS_EVALUATION.validee).map((e) => e.competence));
+  const notes = (vue.notes || []).filter((n) => dans(n.date)).length;
+  const fiches = (vue.fiches || []).filter((f) => f.intervention).length;
+  const { stages, horsStage } = stagesDeLaPeriode(vue.stages || [], vue.lignes, debut, fin, jour);
 
   return {
     periode,
@@ -112,6 +115,13 @@ export function contenuRapport(vue, choix, { jour }) {
     evolution,
     parAnnee,
     inventaire,
-    objectifs: { total: avecObjectif.length, atteints: avecObjectif.filter((g) => g.realisees >= g.objectif).length },
+    objectifs: resumeObjectifs(inventaire),
+    evaluations,
+    competences: { evaluations: evaluations.length, validees: validees.size },
+    notes,
+    fiches,
+    stages,
+    horsStage,
+    vide: !stats.interventions && !evaluations.length && !notes && !stages.length,
   };
 }

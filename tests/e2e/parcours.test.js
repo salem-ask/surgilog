@@ -35,14 +35,16 @@ for (const appareil of ['telephone', 'ordinateur']) {
     // Les données restent après un rechargement (IndexedDB).
     await page.reload();
     await page.goto(serveur.url + '#/journal');
-    await page.getByText('Appendicectomie').first().waitFor();
+    await page.locator('.operation-titre', { hasText: 'Appendicectomie' }).first().waitFor();
     assert.equal(await largeurDepassee(page), 0, 'le journal ne doit pas déborder sur le côté');
 
     // Chaque écran s'ouvre sans erreur et tient dans la largeur.
     const ecrans = [
       ['#/', /Nouvelle opération/],
       ['#/corriger', /corriger/i],
-      ['#/rapport', /Rapport PDF/],
+      ['#/suivi', /Inventaire et objectifs/],
+      ['#/inventaire', /Chaque intervention compte une fois/],
+      ['#/rapport', /Bilans et rapport PDF/],
       ['#/reglages', /Version de l’app/],
       ['#/reglages/listes', /Établissements/],
       ['#/reglages/sauvegarde', /Télécharger la sauvegarde/],
@@ -55,6 +57,15 @@ for (const appareil of ['telephone', 'ordinateur']) {
     }
     await page.goto(serveur.url + '#/reglages');
     await page.getByText(VERSION, { exact: true }).waitFor();
+
+    // Suivi → Inventaire → l'intervention ouvre le journal filtré sur elle.
+    await page.getByRole('link', { name: 'Suivi', exact: true }).click();
+    await page.getByRole('link', { name: /Inventaire et objectifs/ }).click();
+    await page.getByRole('link', { name: /^Appendicectomie : 1 fois/ }).click();
+    await page.waitForURL(/#\/journal$/);
+    await page.locator('.operation-titre', { hasText: 'Appendicectomie' }).first().waitFor();
+    assert.equal(await page.locator('summary', { hasText: 'Filtres' }).textContent(), 'Filtres · 1 actif');
+    assert.equal(await page.getByLabel('Intervention').inputValue(), 'Appendicectomie');
 
     // Sur téléphone, la barre de navigation est en bas ; sur ordinateur, sur le côté.
     const nav = await page.locator('.navigation').boundingBox();
