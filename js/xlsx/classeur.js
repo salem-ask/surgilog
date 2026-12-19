@@ -55,7 +55,8 @@ function texteRiche(el) {
 }
 
 /**
- * Ouvre un classeur. Renvoie { onglets: [nom], date1904, lireOnglet(nom) }.
+ * Ouvre un classeur. Renvoie { onglets: [nom], date1904, lireOnglet(nom), entrees, cheminOnglet(nom) }.
+ * entrees = contenu de l'archive (lireZip) ; cheminOnglet = fichier XML de l'onglet dans l'archive.
  * lireOnglet renvoie { cellules: Map('B2' → valeur), lignes: Map(n → Map(colonne → valeur)), derniereLigne }.
  * Une valeur est un nombre, un texte, un booléen ou { erreur: '#N/A' }.
  */
@@ -119,7 +120,8 @@ export async function ouvrirClasseur(octets) {
     return lireCellules(feuille, textes);
   }
 
-  return { onglets: onglets.map((o) => o.nom), date1904, lireOnglet };
+  const cheminOnglet = (nom) => onglets.find((x) => x.nom === nom)?.chemin || null;
+  return { onglets: onglets.map((o) => o.nom), date1904, lireOnglet, entrees, cheminOnglet };
 }
 
 function lireCellules(feuille, textes) {

@@ -643,3 +643,4 @@ dialog.dialogue::backdrop { background: rgba(15, 30, 50, 0.55); }
 .choix-import { border: 1px solid var(--bord); border-radius: 10px; padding: 14px; margin: 12px 0; }
 .choix-import h4 { margin: 0 0 6px; color: var(--bleu-fonce); font-size: 1.05em; }
 .choix-import .bouton { margin-top: 4px; }
+.zone-resultat:not(:empty) { margin-top: 12px; }

@@ -35,7 +35,7 @@ js/
   outils/    uuid.js
   xlsx/      zip.js (lire/écrire un .xlsx), xml.js (petit lecteur XML), classeur.js (onglets, cellules),
              format.js (colonnes des onglets, comme build.py), import.js (classeur → jeu de données)
-             export.js                                                  [à venir]
+             export.js (jeu de données → copie remplie du modèle)
   ui/        dom.js (h() : construction du DOM sans innerHTML), composants.js
              (dialogues, formulaires, recherche avec suggestions, boutons de niveau, toasts),
              fichiers.js (télécharger, choisir un fichier)
@@ -87,6 +87,14 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Fusionner (`fusion.js`) : même numéro = la version du classeur remplace celle de l'app (l'`id` est gardé) ; nouveaux numéros ajoutés ; rien n'est supprimé (une opération vidée par la fusion est supprimée en douceur). Listes : valeurs manquantes ajoutées. Remplacer tout = le carnet devient le classeur (le nom de l'interne est gardé).
 - Avant d'écrire dans un carnet non vide, `confirmerRemplacement` (écran sauvegarde) propose de télécharger une copie.
 
+### Export du classeur
+
+- Copie de `outils/sheet/surgilog-modele.xlsx` (chargé par `fetch`, chemin relatif) : seules les cases de saisie changent. Les fichiers de l'archive non modifiés sont recopiés octet pour octet ; dans un onglet modifié, seules les cellules des colonnes de saisie sont réécrites, en gardant leur style (dates en jj/mm/aaaa), le reste du XML est recopié tel quel. Textes en `inlineStr`.
+- Ligne = numéro + 1. Une ligne par intervention : date et champs d'opération répétés, durée seulement sur la 1re ligne (ordre 0), les suivantes ont en colonne O l'étiquette de la 1re (`etiquetteIntervention`, même forme que la colonne X de 09 Paramètres). Supprimés non exportés (ligne vide).
+- 09 Paramètres : les 12 listes modifiables (et F, G, J) réécrites sur toute leur hauteur ; niveaux fixes (M, P) et mois (R) laissés tels quels ; date de début en U2.
+- Refus avant tout (`verifierExport`) : numéro au-delà de la capacité, liste trop longue, texte de plus de 32 767 caractères.
+- Tests (`tests/unit/export.test.js`) : aller-retour sur les trois fichiers, fichiers non modifiés identiques, rien d'autre que les cases de saisie ne change.
+
 ## Commandes
 
 ```
@@ -110,7 +118,7 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Étape 3 : Journal + Réglages et listes (+ écran « Points à corriger »)
 - [x] Étape 4 : sauvegarde et restauration JSON
 - [x] Étape 5 : import du classeur
-- [ ] Étape 6 : export du classeur + test aller-retour
+- [x] Étape 6 : export du classeur + test aller-retour
 - [ ] Étape 7 : rapport PDF
 - [ ] Étape 8 : installation, sans connexion, mise à jour, tests Playwright
 - [ ] Étape 9 : vérification par l'utilisateur dans Google Drive

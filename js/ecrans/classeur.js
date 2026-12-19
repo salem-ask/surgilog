@@ -2,13 +2,14 @@
 
 import { jeuActuel, remplacerTout } from '../donnees/depot.js';
 import { importerFichierClasseur } from '../xlsx/import.js';
+import { exporterClasseur, nomFichierClasseur, CHEMIN_MODELE, TYPE_XLSX } from '../xlsx/export.js';
 import { preparerFusion, preparerRemplacement } from '../donnees/fusion.js';
-import { resumeJeu, carnetVide } from '../donnees/sauvegarde.js';
+import { resumeJeu, carnetVide, AVERTISSEMENT_SAUVEGARDE } from '../donnees/sauvegarde.js';
 import { formaterNumero } from '../donnees/modele.js';
-import { versFr } from '../calculs/dates.js';
+import { versFr, aujourdhui } from '../calculs/dates.js';
 import { h, remplacer, nombre, pluriel } from '../ui/dom.js';
 import { toast, message } from '../ui/composants.js';
-import { boutonFichier } from '../ui/fichiers.js';
+import { boutonFichier, telecharger } from '../ui/fichiers.js';
 import { titre } from './commun.js';
 import { comparaison, confirmerRemplacement } from './sauvegarde.js';
 
@@ -36,6 +37,53 @@ function phraseFusion(c, singulier) {
   if (c.repris) morceaux.push(`${nombre(c.repris)} supprimée${c.repris > 1 ? 's' : ''} dans l’app qui ${c.repris > 1 ? 'reviennent' : 'revient'}`);
   if (c.identiques) morceaux.push(`${nombre(c.identiques)} identique${c.identiques > 1 ? 's' : ''}`);
   return morceaux.length ? morceaux.join(', ') : 'aucun changement';
+}
+
+/** Octets du modèle vide, servi avec l'app (et gardé hors connexion par le service worker). */
+async function chargerModele() {
+  const reponse = await fetch(CHEMIN_MODELE, { cache: 'no-cache' });
+  if (!reponse.ok) throw new Error(`Modèle introuvable (${reponse.status}).`);
+  return new Uint8Array(await reponse.arrayBuffer());
+}
+
+function carteExporter() {
+  const zone = h('div', { class: 'zone-resultat', 'aria-live': 'polite' });
+  const r = resumeJeu(jeuActuel());
+  const autres = [
+    [r.tables.fiches, 'fiche'], [r.tables.notes, 'note'], [r.tables.evaluations, 'évaluation'], [r.tables.stages, 'stage'],
+  ].filter(([n]) => n).map(([n, mot]) => pluriel(n, mot));
+
+  const bouton = h('button', { type: 'button', class: 'bouton bouton-principal bouton-plein' }, 'Télécharger le classeur (.xlsx)');
+  bouton.addEventListener('click', async () => {
+    bouton.disabled = true;
+    remplacer(zone, h('p', { class: 'discret' }, 'Préparation du classeur…'));
+    try {
+      const resultat = await exporterClasseur(await chargerModele(), jeuActuel());
+      if (resultat.erreurs.length) {
+        remplacer(zone, message('erreur', 'Impossible de créer le classeur', resultat.erreurs));
+        return;
+      }
+      telecharger(nomFichierClasseur(aujourdhui()), resultat.octets, TYPE_XLSX);
+      remplacer(zone, message('succes', 'Classeur téléchargé', [
+        `${nomFichierClasseur(aujourdhui())} : ${pluriel(resultat.resume.interventions, 'intervention')}, ${pluriel(resultat.resume.gestes, 'geste')}.`,
+      ]));
+    } catch (e) {
+      console.error(e);
+      remplacer(zone, message('erreur', 'Le classeur n’a pas pu être créé', ['Réessaie. Si le problème continue, fais une sauvegarde JSON en attendant.']));
+    } finally {
+      bouton.disabled = false;
+    }
+  });
+
+  return h('section', { class: 'carte', 'aria-labelledby': 'titre-exporter' },
+    h('h2', { id: 'titre-exporter' }, 'Exporter vers le classeur'),
+    h('p', {}, `Crée le classeur SURGILOG complet (tableau de bord, inventaire, bilans) avec ton carnet : ${pluriel(r.tables.interventions, 'intervention')}, ${pluriel(r.tables.gestes, 'geste')}${autres.length ? `, ${autres.join(', ')}` : ''}.`),
+    h('ol', { class: 'etapes' },
+      h('li', {}, 'Ici : télécharge le fichier .xlsx.'),
+      h('li', {}, 'Dans Google Drive : Nouveau → Importer un fichier, puis ouvre-le avec Google Sheets.')),
+    message('alerte', 'Données médicales', [AVERTISSEMENT_SAUVEGARDE]),
+    bouton,
+    zone);
 }
 
 function carteImporter() {
@@ -157,6 +205,7 @@ export function afficher(conteneur) {
   remplacer(conteneur,
     h('p', {}, h('a', { href: '#/reglages' }, '‹ Réglages')),
     h('h1', {}, 'Classeur SURGILOG'),
+    carteExporter(),
     carteImporter());
   return {};
 }
