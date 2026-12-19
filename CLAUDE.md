@@ -1,0 +1,83 @@
+# SURGILOG – notes pour reprendre le travail
+
+Carnet de formation chirurgicale : application web installable (PWA), en français, pensée pour le téléphone Android. Elle remplace le classeur Google Sheets « SURGILOG – Carnet de formation chirurgicale ». Les données restent sur l'appareil (IndexedDB). Plus tard : comptes et synchronisation (prévus dans la conception, pas construits).
+
+Le cahier des charges complet est dans `docs/DEMARRAGE.md` : le lire avant toute modification importante. Le format du classeur fait foi dans `outils/sheet/` (`build.py` surtout).
+
+## Règles à respecter
+
+- **L'utilisateur n'est pas développeur.** Lui répondre en français, le tutoyer, expliquer simplement, sans jargon.
+- **Confidentialité, non négociable :**
+  - aucun champ pour le nom du patient ou son numéro de dossier ; rappel « Pas de nom ni de numéro de patient » à côté des textes libres ;
+  - aucune requête vers internet : pas de police, de script ou de mesure d'audience externes ; politique de sécurité (CSP) stricte dans `index.html` ;
+  - **dépôt public** : jamais de vraies données, de nom, d'e-mail, de mot de passe ni de clé. Seulement des données fictives marquées TEST.
+- **Sans framework, sans dépendance npm, sans étape de build** : les fichiers sont servis tels quels. `package.json` ne sert qu'à lancer les tests.
+- **Code et commentaires en français.** Tout texte affiché passe par `textContent` (jamais `innerHTML` avec des données).
+- **Chemins relatifs partout** (manifest, service worker, fetch) : l'app est servie sous `https://salem-ask.github.io/surgilog/`.
+- **Jamais de perte de données :**
+  - base versionnée : `js/donnees/migrations.js`. Ne jamais modifier une migration publiée, en ajouter une nouvelle à la fin ;
+  - suppression douce (`supprimeLe`), numéros lisibles (INT-000001…) jamais réutilisés (compteurs dans la table `meta`, qui ne reculent jamais).
+- **Mise en ligne** : travailler sur une branche, montrer des captures d'écran. Ne fusionner dans `main` (= mettre en ligne sur GitHub Pages) qu'après le « go » explicite de l'utilisateur.
+- Chaque nouvelle version publiée : augmenter `VERSION` dans `sw.js` **et** dans `js/version.js` (un test vérifie qu'elles sont identiques).
+
+## Structure
+
+```
+index.html, sw.js, manifest.webmanifest    racine = site GitHub Pages
+css/                                       styles (écran et impression)
+js/
+  donnees/   modele.js (constantes, numéros, listes), listes-defaut.js (onglet 09 Paramètres),
+             enregistrements.js (jeu de données, compteurs), operations.js (vérifier/préparer une saisie),
+             db.js + migrations.js (IndexedDB), depot.js (état en mémoire + écritures)
+  calculs/   dates.js, texte.js, calculs.js (règles du classeur : contrôles, inventaire, périodes, bilans)
+  outils/    uuid.js
+  xlsx/      lecture et écriture du classeur (zip, XML)            [à venir]
+  ui/, ecrans/                                                      [à venir]
+outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
+tests/unit/     node --test (calculs, saisie, import/export, sauvegarde)
+tests/e2e/      Playwright, lancé lui aussi avec node --test       [à venir]
+```
+
+Modules : ES modules (`"type": "module"`). Tout ce qui est dans `js/calculs/`, `js/donnees/` (sauf `db.js` et `depot.js`) et `js/xlsx/` doit rester sans dépendance au navigateur, pour être testé dans Node.
+
+### Modèle de données
+
+Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, les sauvegardes et l'import :
+`operations, interventions, gestes, listes, fiches, notes, evaluations, stages` (tableaux) + `reglages` + `compteurs`.
+
+- Chaque enregistrement : `id` (UUID), `creeLe`, `modifieLe`, `supprimeLe` (null ou date).
+- Opération : date, établissement, service, encadreur, urgence, type, anesthésie, durée (une fois par opération).
+- Intervention : `numero` (INT), `operationId`, `ordre` (0 = 1re ligne de l'opération), nom, niveau, diagnostic, difficultés, résultat. La spécialité n'est pas stockée : elle est déduite de la liste.
+- Geste : `numero` (GES), `interventionId` (null si orphelin), `lienTexte` (étiquette d'origine du classeur pour un geste orphelin), geste, niveau, répétitions (vide = 1), maîtrise, encadreur, commentaires.
+- Les valeurs (établissement, niveau…) sont stockées en texte, comme dans le classeur.
+- Les niveaux de participation et de compétence sont fixes (`modele.js`) : les formules du classeur dépendent de leur ordre.
+
+## Commandes
+
+```
+npm test                 tests unitaires (node --test)
+npm run test:ecrans      tests d'écran Playwright (Pixel 7 + ordinateur, sans connexion)   [à venir]
+npm run serveur          sert l'app sur http://localhost:8080                              [à venir]
+```
+
+Playwright est préinstallé dans l'environnement cloud (`require('playwright')`) : ne pas le réinstaller. Aucun test ne doit appeler internet.
+
+## État d'avancement (V1)
+
+Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
+1. fiches, notes, compétences et stages : importés, gardés et réexportés dès la V1, sans écran avant la V2 ;
+2. lecture des .xlsx avec un petit lecteur XML maison (pas DOMParser, absent de Node), compression avec `CompressionStream` ; aucune bibliothèque ;
+3. import « Fusionner » : pour un numéro déjà présent, la version du classeur remplace celle de l'app ; rien n'est supprimé.
+
+- [x] Étape 1 : socle (modèle, listes par défaut, calculs, base et migrations, dépôt, tests)
+- [ ] Étape 2 : Nouvelle opération + Accueil
+- [ ] Étape 3 : Journal + Réglages et listes
+- [ ] Étape 4 : sauvegarde et restauration JSON
+- [ ] Étape 5 : import du classeur
+- [ ] Étape 6 : export du classeur + test aller-retour
+- [ ] Étape 7 : rapport PDF
+- [ ] Étape 8 : installation, sans connexion, mise à jour, tests Playwright
+- [ ] Étape 9 : vérification par l'utilisateur dans Google Drive
+- [ ] Étape 10 : après le « go », fusion dans `main` et activation de GitHub Pages
+
+V2 (pas maintenant) : écrans Inventaire et Bilans, Compétences, Stages, Notes, Fiches, export CSV.

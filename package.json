@@ -1,0 +1,11 @@
+{
+  "name": "surgilog",
+  "private": true,
+  "description": "Carnet de formation chirurgicale : application web installable, données sur l'appareil.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "test:ecrans": "node --test --test-concurrency=1 \"tests/e2e/*.test.js\"",
+    "serveur": "node tests/outils/serveur.js"
+  }
+}
