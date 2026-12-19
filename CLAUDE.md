@@ -154,7 +154,8 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Étape 6 : export du classeur + test aller-retour
 - [x] Étape 7 : rapport PDF
 - [x] Étape 8 : installation, sans connexion, mise à jour, tests Playwright
-- [ ] Étape 9 : vérification par l'utilisateur dans Google Drive
-- [ ] Étape 10 : après le « go », fusion dans `main` et activation de GitHub Pages
+- [x] Étape 9 : le 19/12/2026, l'export TEST de l'app déposé dans le Drive de l'utilisateur et converti en Google Sheets : formules calculées (spécialité, stage, année de formation, contrôle, liens des gestes, liste automatique X), dates jj/mm/aaaa. Fichier « SURGILOG – TEST export de l'app (données fictives) », à regarder par l'utilisateur.
+- [ ] Étape 10 : « go » donné le 19/12/2026, `main` mis à jour. Reste à activer GitHub Pages, à faire par l'utilisateur (l'API Pages est bloquée depuis la session cloud) : Settings → Pages → « Deploy from a branch » → `main` / `(root)` → Save. Adresse : https://salem-ask.github.io/surgilog/
+- Ensuite : chaque changement passe par la branche, puis `main` après le « go » (augmenter VERSION dans sw.js et js/version.js pour que le bandeau de mise à jour apparaisse).
 
 V2 (pas maintenant) : écrans Inventaire et Bilans, Compétences, Stages, Notes, Fiches, export CSV.
