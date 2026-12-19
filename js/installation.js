@@ -85,6 +85,8 @@ export async function preparerInstallation({ avantMiseAJour = async () => true }
     console.warn('Copie hors connexion impossible :', e);
     return;
   }
+  // Navigateur qui refuse le service worker sans erreur (réglage de sécurité, mode de test).
+  if (!enregistrement) return;
 
   const proposer = (nouvelle) => {
     if (!nouvelle || !sw.controller) return;

@@ -18,6 +18,7 @@ Le cahier des charges complet est dans `docs/DEMARRAGE.md` : le lire avant toute
   - base versionnée : `js/donnees/migrations.js`. Ne jamais modifier une migration publiée, en ajouter une nouvelle à la fin ;
   - suppression douce (`supprimeLe`), numéros lisibles (INT-000001…) jamais réutilisés (compteurs dans la table `meta`, qui ne reculent jamais).
 - **Mise en ligne** : travailler sur une branche, montrer des captures d'écran. Ne fusionner dans `main` (= mettre en ligne sur GitHub Pages) qu'après le « go » explicite de l'utilisateur.
+- **Couleurs : vert bloc opératoire** (choix de l'utilisateur le 19/12/2026, à la place du bleu du cahier des charges) : principal #0B5D52, clair #D3EEE7, fond #EEF6F3, niveaux du plus clair au plus foncé. Variables `--principal…`, `--niveau-1…6` dans `css/app.css` ; `COULEURS_NIVEAUX` dans `js/ecrans/rapport.js` ; `theme-color` (index.html, manifest) ; icônes (`icones/*.svg`, puis `node outils/icones.js`). Contrastes AA vérifiés. Le classeur Google Sheets garde ses propres couleurs.
 - Chaque nouvelle version publiée : augmenter `VERSION` dans `sw.js` **et** dans `js/version.js` (un test vérifie qu'elles sont identiques).
 
 ## Structure

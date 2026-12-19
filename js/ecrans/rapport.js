@@ -11,10 +11,10 @@ import { h, s, remplacer, idUnique, nombre, pourcentage } from '../ui/dom.js';
 import { vueActuelle, titre } from './commun.js';
 
 /** Couleurs des niveaux de participation, du plus clair au plus foncé (comme le classeur). */
-const COULEURS_NIVEAUX = ['#F1F4F8', '#DCE8F5', '#BFD5EE', '#93B8E0', '#3D6FA6', '#1F4E8C'];
-const BLEU = '#2E5A8A';
-const BLEU_CLAIR = '#93B8E0';
-const BLEU_FONCE = '#1F4E8C';
+const COULEURS_NIVEAUX = ['#EEF6F3', '#D3EEE7', '#AEDDD0', '#7CC4B1', '#1F7D6A', '#0E5F52'];
+const COULEUR = '#1D7A67';
+const COULEUR_CLAIRE = '#7CC4B1';
+const COULEUR_FONCEE = '#0E5F52';
 const TEXTE = '#1F2933';
 const GRIS = '#5F6B7A';
 const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -39,8 +39,8 @@ function barresHorizontales(elements, { titre: titreGraphique }) {
     const l = Math.max(e.valeur > 0 ? 2 : 0, Math.round((e.valeur / max) * zone));
     enfants.push(
       s('text', { x: 0, y: y + 12, 'font-size': 12, fill: TEXTE }, e.libelle.length > 52 ? `${e.libelle.slice(0, 51)}…` : e.libelle),
-      s('rect', { x: 0, y: y + 17, width: zone, height: 11, rx: 2, fill: '#F1F4F8' }),
-      s('rect', { x: 0, y: y + 17, width: l, height: 11, rx: 2, fill: e.couleur || BLEU, stroke: e.couleur ? '#7F9CC0' : null, 'stroke-width': e.couleur ? 0.6 : null }),
+      s('rect', { x: 0, y: y + 17, width: zone, height: 11, rx: 2, fill: '#EEF6F3' }),
+      s('rect', { x: 0, y: y + 17, width: l, height: 11, rx: 2, fill: e.couleur || COULEUR, stroke: e.couleur ? '#5E9384' : null, 'stroke-width': e.couleur ? 0.6 : null }),
       s('text', { x: Math.min(l + 6, zone + 6), y: y + 27, 'font-size': 12, 'font-weight': 700, fill: TEXTE }, e.texteValeur ?? String(e.valeur)),
     );
   });
@@ -63,18 +63,18 @@ function colonnes(evolution, { parAnnee, titre: titreGraphique }) {
   const y = (v) => bas - (v / max) * (bas - haut);
   const etiquetteTous = Math.ceil(n / 12);
   const enfants = [
-    s('line', { x1: gauche, y1: bas, x2: largeur, y2: bas, stroke: '#C9D3E0', 'stroke-width': 1 }),
-    s('line', { x1: gauche, y1: haut, x2: largeur, y2: haut, stroke: '#E4EAF2', 'stroke-width': 1, 'stroke-dasharray': '3 3' }),
+    s('line', { x1: gauche, y1: bas, x2: largeur, y2: bas, stroke: '#C2D8D1', 'stroke-width': 1 }),
+    s('line', { x1: gauche, y1: haut, x2: largeur, y2: haut, stroke: '#E2EEEA', 'stroke-width': 1, 'stroke-dasharray': '3 3' }),
     s('text', { x: gauche - 4, y: haut + 4, 'font-size': 10, fill: GRIS, 'text-anchor': 'end' }, String(max)),
     s('text', { x: gauche - 4, y: bas + 3, 'font-size': 10, fill: GRIS, 'text-anchor': 'end' }, '0'),
   ];
   evolution.forEach((e, i) => {
     const x = gauche + i * pas + (pas - barre) / 2;
     if (e.interventions > 0) {
-      enfants.push(s('rect', { x, y: y(e.interventions), width: barre, height: bas - y(e.interventions), fill: BLEU_CLAIR }));
+      enfants.push(s('rect', { x, y: y(e.interventions), width: barre, height: bas - y(e.interventions), fill: COULEUR_CLAIRE }));
     }
     if (e.realisees > 0) {
-      enfants.push(s('rect', { x, y: y(e.realisees), width: barre, height: bas - y(e.realisees), fill: BLEU_FONCE }));
+      enfants.push(s('rect', { x, y: y(e.realisees), width: barre, height: bas - y(e.realisees), fill: COULEUR_FONCEE }));
     }
     if (n <= 12 && e.interventions > 0) {
       enfants.push(s('text', { x: x + barre / 2, y: y(e.interventions) - 3, 'font-size': 10, fill: TEXTE, 'text-anchor': 'middle' }, String(e.interventions)));
@@ -127,8 +127,8 @@ function barreProgression(progression) {
   const p = Math.min(1, progression);
   return h('span', { class: 'progression' },
     s('svg', { class: 'barre-progression', viewBox: '0 0 60 8', 'aria-hidden': 'true' },
-      s('rect', { x: 0, y: 0, width: 60, height: 8, rx: 2, fill: '#E4EAF2' }),
-      s('rect', { x: 0, y: 0, width: Math.round(60 * p), height: 8, rx: 2, fill: progression >= 1 ? '#1E6B34' : BLEU })),
+      s('rect', { x: 0, y: 0, width: 60, height: 8, rx: 2, fill: '#E2EEEA' }),
+      s('rect', { x: 0, y: 0, width: Math.round(60 * p), height: 8, rx: 2, fill: progression >= 1 ? '#1E6B34' : COULEUR })),
     ` ${pourcentage(progression)}`);
 }
 
