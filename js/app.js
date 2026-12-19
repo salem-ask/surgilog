@@ -5,6 +5,10 @@ import { h, remplacer } from './ui/dom.js';
 import { titre } from './ecrans/commun.js';
 import * as accueil from './ecrans/accueil.js';
 import * as operation from './ecrans/operation.js';
+import * as journal from './ecrans/journal.js';
+import * as corriger from './ecrans/corriger.js';
+import * as reglages from './ecrans/reglages.js';
+import { ecranListes, ecranListe } from './ecrans/listes.js';
 
 const enConstruction = (nom) => ({
   afficher(conteneur) {
@@ -19,10 +23,14 @@ const ROUTES = [
   { motif: /^\/?$/, ecran: accueil, nav: 'accueil' },
   { motif: /^\/nouvelle$/, ecran: operation, nav: 'nouvelle' },
   { motif: /^\/operation\/([\w-]+)$/, ecran: operation, nav: 'journal' },
-  { motif: /^\/journal$/, ecran: enConstruction('Journal'), nav: 'journal' },
-  { motif: /^\/corriger$/, ecran: enConstruction('Points à corriger'), nav: 'accueil' },
+  { motif: /^\/journal$/, ecran: journal, nav: 'journal' },
+  { motif: /^\/corriger$/, ecran: corriger, nav: 'accueil' },
   { motif: /^\/rapport$/, ecran: enConstruction('Rapport'), nav: 'rapport' },
-  { motif: /^\/reglages(?:\/(\w+))?$/, ecran: enConstruction('Réglages'), nav: 'reglages' },
+  { motif: /^\/reglages$/, ecran: reglages, nav: 'reglages' },
+  { motif: /^\/reglages\/listes$/, ecran: ecranListes, nav: 'reglages' },
+  { motif: /^\/reglages\/liste\/(\w+)$/, ecran: ecranListe, nav: 'reglages' },
+  { motif: /^\/reglages\/sauvegarde$/, ecran: enConstruction('Sauvegarde et restauration'), nav: 'reglages' },
+  { motif: /^\/reglages\/classeur$/, ecran: enConstruction('Classeur SURGILOG'), nav: 'reglages' },
 ];
 
 const conteneur = () => document.getElementById('contenu');

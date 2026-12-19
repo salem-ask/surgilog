@@ -73,7 +73,7 @@ export async function informer(titre, messages) {
  * Petit formulaire dans un dialogue. champs : [{ nom, etiquette, type: 'texte'|'select', options, valeur, aide, obligatoire }].
  * Renvoie un objet { nom: valeur } ou null si annulé.
  */
-export async function formulaire(titre, champs, { ok = 'Enregistrer', intro } = {}) {
+export async function formulaire(titre, champs, { ok = 'Enregistrer', intro, autres = [] } = {}) {
   const entrees = {};
   const erreur = h('p', { class: 'message message-erreur', role: 'alert', hidden: true });
   const corps = [];
@@ -102,8 +102,9 @@ export async function formulaire(titre, champs, { ok = 'Enregistrer', intro } = 
   const r = await dialogue({
     titre,
     contenu: corps,
-    boutons: [{ libelle: 'Annuler', valeur: null }, { libelle: ok, valeur: 'ok', classe: 'bouton-principal' }],
-    avantValider: () => {
+    boutons: [...autres, { libelle: 'Annuler', valeur: null }, { libelle: ok, valeur: 'ok', classe: 'bouton-principal' }],
+    avantValider: (valeur) => {
+      if (valeur !== 'ok') return true;
       const v = lire();
       const manquant = champs.find((c) => c.obligatoire && !v[c.nom]);
       if (manquant) {
@@ -121,7 +122,9 @@ export async function formulaire(titre, champs, { ok = 'Enregistrer', intro } = 
       return true;
     },
   });
-  return r === 'ok' ? lire() : null;
+  if (r === 'ok') return lire();
+  if (r) return { _action: r };
+  return null;
 }
 
 /** Message bref en bas de l'écran. */

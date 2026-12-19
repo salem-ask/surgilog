@@ -32,7 +32,11 @@ js/
   calculs/   dates.js, texte.js, calculs.js (règles du classeur : contrôles, inventaire, périodes, bilans)
   outils/    uuid.js
   xlsx/      lecture et écriture du classeur (zip, XML)            [à venir]
-  ui/, ecrans/                                                      [à venir]
+  ui/        dom.js (h() : construction du DOM sans innerHTML), composants.js
+             (dialogues, formulaires, recherche avec suggestions, boutons de niveau, toasts)
+  ecrans/    un fichier par écran : accueil, operation (nouvelle / modifier), journal,
+             corriger (points à corriger), reglages, listes ; commun.js = aides partagées
+  app.js     routeur (#/...), démarrage, protection du stockage
 outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
 tests/unit/     node --test (calculs, saisie, import/export, sauvegarde)
 tests/e2e/      Playwright, lancé lui aussi avec node --test       [à venir]
@@ -52,12 +56,21 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Les valeurs (établissement, niveau…) sont stockées en texte, comme dans le classeur.
 - Les niveaux de participation et de compétence sont fixes (`modele.js`) : les formules du classeur dépendent de leur ordre.
 
+### Écrans
+
+- Navigation par l'adresse (`#/journal`, `#/operation/<id>`…), routes dans `js/app.js`.
+- Un écran exporte `afficher(conteneur, { params, requete })` et peut renvoyer `{ quitter, detruire, nonEnregistre }` (`quitter` peut demander confirmation avant de partir).
+- L'événement `surgilog:rafraichir` redessine l'écran courant ; `depot.surChangement` prévient après chaque écriture.
+- Pas d'attribut `style` (bloqué par la CSP) : tout passe par des classes dans `css/app.css`.
+- Table `meta` : `reglages`, `compteurs`, `appareil`, `saisie` (dernier lieu choisi), `brouillon` (saisie en cours d'une nouvelle opération), `sauvegarde` (date de la dernière sauvegarde, pour le rappel de l'accueil).
+- Renommer un élément de liste met à jour les enregistrements qui l'utilisent (`js/donnees/listes.js`).
+
 ## Commandes
 
 ```
 npm test                 tests unitaires (node --test)
 npm run test:ecrans      tests d'écran Playwright (Pixel 7 + ordinateur, sans connexion)   [à venir]
-npm run serveur          sert l'app sur http://localhost:8080                              [à venir]
+npm run serveur          sert l'app sur http://localhost:8080
 ```
 
 Playwright est préinstallé dans l'environnement cloud (`require('playwright')`) : ne pas le réinstaller. Aucun test ne doit appeler internet.
@@ -70,8 +83,8 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 3. import « Fusionner » : pour un numéro déjà présent, la version du classeur remplace celle de l'app ; rien n'est supprimé.
 
 - [x] Étape 1 : socle (modèle, listes par défaut, calculs, base et migrations, dépôt, tests)
-- [ ] Étape 2 : Nouvelle opération + Accueil
-- [ ] Étape 3 : Journal + Réglages et listes
+- [x] Étape 2 : Nouvelle opération + Accueil
+- [x] Étape 3 : Journal + Réglages et listes (+ écran « Points à corriger »)
 - [ ] Étape 4 : sauvegarde et restauration JSON
 - [ ] Étape 5 : import du classeur
 - [ ] Étape 6 : export du classeur + test aller-retour
