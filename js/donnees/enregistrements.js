@@ -74,6 +74,13 @@ export function compteursAJour(jeu, compteursConnus = compteursVides()) {
   return c;
 }
 
+/** Pour chaque type de numéro, le plus haut des deux compteurs : un compteur ne recule jamais. */
+export function compteursMax(a = {}, b = {}) {
+  const c = compteursVides();
+  for (const k of Object.keys(c)) c[k] = Math.max(a[k] || 0, b[k] || 0);
+  return c;
+}
+
 /** Contenu métier d'un enregistrement (sans les champs techniques), pour comparer deux versions. */
 export function contenu(table, r) {
   const res = {};

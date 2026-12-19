@@ -28,6 +28,7 @@ css/                                       styles (écran et impression)
 js/
   donnees/   modele.js (constantes, numéros, listes), listes-defaut.js (onglet 09 Paramètres),
              enregistrements.js (jeu de données, compteurs), operations.js (vérifier/préparer une saisie),
+             listes.js (ajouter, renommer, retirer, réordonner), sauvegarde.js (fichier JSON complet),
              db.js + migrations.js (IndexedDB), depot.js (état en mémoire + écritures)
   calculs/   dates.js, texte.js, calculs.js (règles du classeur : contrôles, inventaire, périodes, bilans)
   outils/    uuid.js
@@ -65,6 +66,13 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Table `meta` : `reglages`, `compteurs`, `appareil`, `saisie` (dernier lieu choisi), `brouillon` (saisie en cours d'une nouvelle opération), `sauvegarde` (date de la dernière sauvegarde, pour le rappel de l'accueil).
 - Renommer un élément de liste met à jour les enregistrements qui l'utilisent (`js/donnees/listes.js`).
 
+### Sauvegarde JSON
+
+- Fichier `surgilog-sauvegarde-AAAA-MM-JJ.json` : `{ format: 'surgilog-sauvegarde', versionFormat, versionApp, versionBase, creeLe, avertissement, donnees }`, `donnees` = jeu de données complet, supprimés compris.
+- `lireSauvegarde` vérifie tout avant de restaurer : une seule erreur et rien n'est écrit. Seuls les champs prévus (`CHAMPS`) sont repris. Un fichier venant d'une version plus récente (format ou base) est refusé.
+- Restaurer = `remplacerTout` (une transaction). Les compteurs ne reculent jamais (`compteursMax`). Avant de remplacer un carnet non vide, l'app propose de télécharger les données actuelles.
+- Si la forme du fichier change : augmenter `VERSION_FORMAT` et savoir relire les anciennes versions.
+
 ## Commandes
 
 ```
@@ -74,6 +82,7 @@ npm run serveur          sert l'app sur http://localhost:8080
 ```
 
 Playwright est préinstallé dans l'environnement cloud (`require('playwright')`) : ne pas le réinstaller. Aucun test ne doit appeler internet.
+Pour des dates jj/mm/aaaa dans Chromium sans écran : `chromium.launch({ args: ['--lang=fr-FR'], env: { ...process.env, LANG: 'fr_FR.UTF-8', LANGUAGE: 'fr' } })` (la `locale` du contexte ne suffit pas).
 
 ## État d'avancement (V1)
 
@@ -85,7 +94,7 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Étape 1 : socle (modèle, listes par défaut, calculs, base et migrations, dépôt, tests)
 - [x] Étape 2 : Nouvelle opération + Accueil
 - [x] Étape 3 : Journal + Réglages et listes (+ écran « Points à corriger »)
-- [ ] Étape 4 : sauvegarde et restauration JSON
+- [x] Étape 4 : sauvegarde et restauration JSON
 - [ ] Étape 5 : import du classeur
 - [ ] Étape 6 : export du classeur + test aller-retour
 - [ ] Étape 7 : rapport PDF

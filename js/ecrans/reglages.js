@@ -2,7 +2,7 @@
 
 import { etat, ecrire, metaReglages, lireMeta, surChangement } from '../donnees/depot.js';
 import { DATE_DEBUT_DEFAUT } from '../donnees/modele.js';
-import { estDateIso, versFr } from '../calculs/dates.js';
+import { estDateIso, versFr, aujourdhui } from '../calculs/dates.js';
 import { nettoyer } from '../calculs/texte.js';
 import { h, remplacer, idUnique, nombre } from '../ui/dom.js';
 import { toast, message } from '../ui/composants.js';
@@ -58,7 +58,7 @@ function carteAppareil() {
     h('ul', { class: 'points' },
       h('li', {}, h('span', {}, 'Stockage protégé'), h('strong', {}, protege === true ? 'Oui' : protege === false ? 'Non' : 'Inconnu')),
       h('li', {}, h('span', {}, 'Espace'), espace),
-      h('li', {}, h('span', {}, 'Dernière sauvegarde'), h('span', {}, sauvegarde && sauvegarde.le ? versFr(sauvegarde.le.slice(0, 10)) : 'jamais')),
+      h('li', {}, h('span', {}, 'Dernière sauvegarde'), h('span', {}, sauvegarde && sauvegarde.le ? versFr(aujourdhui(new Date(sauvegarde.le))) : 'jamais')),
       h('li', {}, h('span', {}, 'Version de l’app'), h('span', {}, VERSION))),
     protege === false ? h('p', { class: 'aide' }, 'Le navigateur peut effacer les données s’il manque de place. Installe l’app sur l’écran d’accueil et fais une sauvegarde chaque semaine.') : null,
     h('p', { class: 'aide' }, 'Tes données restent sur cet appareil : rien n’est envoyé sur internet. Seuls les fichiers que tu exportes en sortent.'));

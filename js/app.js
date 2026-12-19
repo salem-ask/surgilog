@@ -9,6 +9,7 @@ import * as journal from './ecrans/journal.js';
 import * as corriger from './ecrans/corriger.js';
 import * as reglages from './ecrans/reglages.js';
 import { ecranListes, ecranListe } from './ecrans/listes.js';
+import * as sauvegarde from './ecrans/sauvegarde.js';
 
 const enConstruction = (nom) => ({
   afficher(conteneur) {
@@ -29,7 +30,7 @@ const ROUTES = [
   { motif: /^\/reglages$/, ecran: reglages, nav: 'reglages' },
   { motif: /^\/reglages\/listes$/, ecran: ecranListes, nav: 'reglages' },
   { motif: /^\/reglages\/liste\/(\w+)$/, ecran: ecranListe, nav: 'reglages' },
-  { motif: /^\/reglages\/sauvegarde$/, ecran: enConstruction('Sauvegarde et restauration'), nav: 'reglages' },
+  { motif: /^\/reglages\/sauvegarde$/, ecran: sauvegarde, nav: 'reglages' },
   { motif: /^\/reglages\/classeur$/, ecran: enConstruction('Classeur SURGILOG'), nav: 'reglages' },
 ];
 

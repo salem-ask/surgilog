@@ -629,3 +629,10 @@ dialog.dialogue::backdrop { background: rgba(15, 30, 50, 0.55); }
   cursor: pointer;
 }
 .bouton-icone:disabled { opacity: 0.35; cursor: default; }
+
+/* ------------------------------------------------------------ sauvegarde */
+.comparaison { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+.comparaison th, .comparaison td { padding: 8px 4px; border-bottom: 1px solid var(--bord); text-align: right; font-weight: 400; }
+.comparaison th[scope="row"] { text-align: left; }
+.comparaison thead th { color: var(--gris); font-size: 0.9em; font-weight: 600; }
+.bouton-fichier { margin: 4px 0 12px; }

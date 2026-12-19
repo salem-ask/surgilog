@@ -2,7 +2,7 @@
 // chaque modification dans IndexedDB, en une seule transaction, avant de mettre l'écran à jour.
 
 import { ouvrirBase, transaction, requete } from './db.js';
-import { TABLES, compteursVides, reglagesParDefaut, compteursAJour } from './enregistrements.js';
+import { TABLES, compteursVides, reglagesParDefaut, compteursAJour, compteursMax } from './enregistrements.js';
 import { horodatage } from '../outils/uuid.js';
 
 export const etat = {
@@ -113,7 +113,7 @@ export function ecrireMeta(cle, valeur) {
  * Les compteurs ne reculent jamais : un numéro déjà attribué n'est jamais réutilisé.
  */
 export async function remplacerTout(jeu) {
-  const compteurs = compteursAJour(jeu, { ...etat.compteurs, ...jeu.compteurs });
+  const compteurs = compteursAJour(jeu, compteursMax(etat.compteurs, jeu.compteurs));
   const tables = [...TABLES, 'meta'];
   await transaction(base, tables, 'readwrite', (tx) => {
     for (const t of TABLES) {

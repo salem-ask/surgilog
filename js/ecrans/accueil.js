@@ -21,7 +21,7 @@ function tuile(valeur, libelle, detail) {
 function rappelSauvegarde(vue, jour) {
   if (!vue.lignes.length) return null;
   const derniere = lireMeta('sauvegarde');
-  const le = derniere && derniere.le ? derniere.le.slice(0, 10) : null;
+  const le = derniere && derniere.le ? aujourdhui(new Date(derniere.le)) : null;
   const jours = le ? ecartJours(le, jour) : null;
   if (jours !== null && jours < DELAI_RAPPEL_SAUVEGARDE) return null;
   return message('alerte',
