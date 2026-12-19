@@ -23,6 +23,9 @@ export const etat = {
 let base = null;
 const abonnes = new Set();
 
+/** Augmente à chaque modification : permet aux écrans de savoir si leurs calculs sont à refaire. */
+export let versionEtat = 0;
+
 /** Appelle fn après chaque modification des données. Renvoie une fonction de désabonnement. */
 export function surChangement(fn) {
   abonnes.add(fn);
@@ -30,6 +33,7 @@ export function surChangement(fn) {
 }
 
 function prevenir() {
+  versionEtat += 1;
   for (const fn of abonnes) {
     try { fn(); } catch (e) { console.error(e); }
   }
