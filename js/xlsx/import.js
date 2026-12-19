@@ -1,0 +1,436 @@
+// Import d'un classeur SURGILOG (.xlsx) : transforme ses onglets en jeu de données.
+// Rien n'est écrit ici : le résultat est montré en aperçu, puis l'utilisateur choisit
+// « Remplacer » ou « Fusionner ». Les lignes incomplètes sont gardées (elles apparaîtront
+// dans « Points à corriger ») ; seules les incohérences graves bloquent l'import.
+// Module sans dépendance au navigateur (testé dans Node).
+
+import { ONGLETS, PARAMETRES, cleTexte, trouverOnglet } from './format.js';
+import { ouvrirClasseur, ErreurClasseur } from './classeur.js';
+import {
+  NIVEAUX_PARTICIPATION, NIVEAUX_COMPETENCE, LISTES, NOMS_LISTES, DATE_DEBUT_DEFAUT, formaterNumero, lireNumero,
+} from '../donnees/modele.js';
+import {
+  TABLES, nouvelEnregistrement, elementListe, listesParDefaut, compteursAJour,
+} from '../donnees/enregistrements.js';
+import { depuisSerie, depuisFr, estDateIso, versFr } from '../calculs/dates.js';
+import { nettoyer } from '../calculs/texte.js';
+import { horodatage } from '../outils/uuid.js';
+
+const MAX_ERREURS = 15;
+
+/** Ouvre le fichier puis l'importe. Renvoie le même résultat que importerClasseur. */
+export async function importerFichierClasseur(octets, options = {}) {
+  let classeur;
+  try {
+    classeur = await ouvrirClasseur(octets);
+  } catch (e) {
+    if (e instanceof ErreurClasseur) return echec([e.message]);
+    throw e;
+  }
+  return importerClasseur(classeur, options);
+}
+
+function echec(erreurs) {
+  return { erreurs, avertissements: [], jeu: null, resume: null };
+}
+
+/**
+ * classeur : résultat de ouvrirClasseur.
+ * Renvoie { erreurs, avertissements, jeu, resume, dateDebutLue }. jeu est null s'il y a une erreur.
+ */
+export async function importerClasseur(classeur, { maintenant = horodatage() } = {}) {
+  const ctx = {
+    erreurs: [],
+    avertissements: [],
+    date1904: classeur.date1904,
+    maintenant,
+  };
+
+  const nomRegistre = trouverOnglet(classeur.onglets, ONGLETS.registre.nom);
+  if (!nomRegistre) {
+    return echec([`Ce fichier ne ressemble pas au classeur SURGILOG : l’onglet « ${ONGLETS.registre.nom} » est introuvable.`]);
+  }
+
+  // Lecture des onglets de saisie
+  const lignes = {};
+  for (const [cle, def] of Object.entries(ONGLETS)) {
+    const nom = cle === 'registre' ? nomRegistre : trouverOnglet(classeur.onglets, def.nom);
+    if (!nom) {
+      ctx.avertissements.push(`L’onglet « ${def.nom} » est absent : rien n’est importé pour lui.`);
+      lignes[cle] = [];
+      continue;
+    }
+    const feuille = await classeur.lireOnglet(nom);
+    lignes[cle] = feuille ? lireLignes(ctx, def, feuille) : [];
+  }
+  if (ctx.erreurs.length) return { ...echec(limiter(ctx.erreurs)) };
+
+  const jeu = Object.fromEntries(TABLES.map((t) => [t, []]));
+  construireOperations(ctx, lignes.registre, jeu);
+  const parNumero = new Map(jeu.interventions.map((i) => [i.numero, i]));
+  construireGestes(ctx, lignes.gestes, jeu, parNumero);
+  construireSimples(ctx, lignes.fiches, jeu.fiches, ONGLETS.fiches);
+  construireSimples(ctx, lignes.notes, jeu.notes, ONGLETS.notes, parNumero);
+  construireSimples(ctx, lignes.evaluations, jeu.evaluations, ONGLETS.evaluations);
+  construireSimples(ctx, lignes.stages, jeu.stages, ONGLETS.stages);
+
+  // Paramètres : listes et date de début
+  const nomParam = trouverOnglet(classeur.onglets, PARAMETRES.nom);
+  let dateDebut = null;
+  if (nomParam) {
+    const feuille = await classeur.lireOnglet(nomParam);
+    const res = lireParametres(ctx, feuille);
+    jeu.listes = res.listes;
+    dateDebut = res.dateDebut;
+  } else {
+    ctx.avertissements.push(`L’onglet « ${PARAMETRES.nom} » est absent : les listes par défaut sont utilisées.`);
+    jeu.listes = listesParDefaut(maintenant);
+  }
+  if (ctx.erreurs.length) return { ...echec(limiter(ctx.erreurs)) };
+  if (!dateDebut) {
+    ctx.avertissements.push('Date de début de formation absente (09 Paramètres, U2) : le 01/01/2026 est utilisé, modifiable dans les Réglages.');
+  }
+  jeu.reglages = { dateDebut: dateDebut || DATE_DEBUT_DEFAUT, nomInterne: null, modifieLe: maintenant };
+  jeu.compteurs = compteursAJour(jeu);
+
+  const resume = {};
+  for (const t of TABLES) resume[t] = jeu[t].length;
+  // dateDebutLue : null si le classeur n'en a pas (la fusion garde alors celle de l'app).
+  return { erreurs: [], avertissements: ctx.avertissements, jeu, resume, dateDebutLue: dateDebut };
+}
+
+function limiter(erreurs) {
+  if (erreurs.length <= MAX_ERREURS) return erreurs;
+  return [...erreurs.slice(0, MAX_ERREURS), `… et ${erreurs.length - MAX_ERREURS} autre(s) problème(s).`];
+}
+
+// ------------------------------------------------------------ lecture des cellules
+
+/** Lieu d'un message : « 01 Registre, ligne 9 (INT-000008) ». */
+function ou(def, ligne, numero) {
+  const court = def.nom.replace(/ (opératoire|techniques|d’interventions|et apprentissages|et services)$/, '');
+  return `${court}, ligne ${ligne}${numero ? ` (${formaterNumero(def.numero, numero)})` : ''}`;
+}
+
+function valeurTexte(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'object') return null;
+  if (typeof v === 'boolean') return v ? 'VRAI' : 'FAUX';
+  return nettoyer(v);
+}
+
+function valeurDate(ctx, v, lieu, colonne) {
+  if (v === null || v === undefined) return null;
+  let d = null;
+  if (typeof v === 'number') d = depuisSerie(v, ctx.date1904);
+  else if (typeof v === 'string') {
+    const t = v.trim();
+    if (!t) return null;
+    d = depuisFr(t) || (estDateIso(t) ? t : null) || (estDateIso(t.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}T/.test(t) ? t.slice(0, 10) : null);
+  }
+  if (!d) ctx.avertissements.push(`${lieu} : ${colonne} illisible (« ${afficherBrut(v)} »), laissée vide.`);
+  return d;
+}
+
+function valeurNombre(ctx, v, lieu, colonne, entier = false) {
+  if (v === null || v === undefined) return null;
+  let n = null;
+  if (typeof v === 'number') n = v;
+  else if (typeof v === 'string' && v.trim()) {
+    const x = Number(v.trim().replace(',', '.'));
+    n = Number.isFinite(x) ? x : null;
+  } else if (typeof v === 'string') return null;
+  if (n === null || n < 0 || (entier && !Number.isInteger(n))) {
+    ctx.avertissements.push(`${lieu} : ${colonne} illisible (« ${afficherBrut(v)} »), laissé vide.`);
+    return null;
+  }
+  return n;
+}
+
+function afficherBrut(v) {
+  if (v && typeof v === 'object') return v.erreur || '?';
+  return String(v).slice(0, 40);
+}
+
+/**
+ * Lit les lignes remplies d'un onglet de saisie.
+ * Renvoie [{ ligne, numero, valeurs: { champ: valeur } }] ; vérifie les en-têtes et les numéros.
+ */
+function lireLignes(ctx, def, feuille) {
+  // En-têtes : la ligne 1 doit être celle du modèle.
+  const entetes = feuille.lignes.get(1) || new Map();
+  const attendues = [...Object.entries(def.entetes), ...def.colonnes.map((c) => [c.col, c.entete])];
+  for (const [col, entete] of attendues) {
+    const trouve = entetes.get(col);
+    if (cleTexte(trouve) !== cleTexte(entete)) {
+      ctx.erreurs.push(`Onglet « ${def.nom} » : en colonne ${col}, l’en-tête « ${entete} » est attendu (trouvé : « ${trouve === undefined ? 'vide' : afficherBrut(trouve)} »). Le classeur a peut-être été modifié.`);
+      return [];
+    }
+  }
+  const resultat = [];
+  const vus = new Map();
+  const numeros = [...feuille.lignes.keys()].filter((n) => n > 1).sort((a, b) => a - b);
+  for (const n of numeros) {
+    const cellules = feuille.lignes.get(n);
+    const remplie = def.colonnes.some((c) => {
+      const v = cellules.get(c.col);
+      return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '');
+    });
+    if (!remplie) continue;
+    let numero = lireNumero(def.numero, typeof cellules.get('A') === 'string' ? cellules.get('A') : '');
+    if (!numero) {
+      numero = n - 1;
+      ctx.avertissements.push(`${ou(def, n)} : numéro absent ou illisible en colonne A, ${formaterNumero(def.numero, numero)} lui est donné.`);
+    }
+    if (vus.has(numero)) {
+      ctx.erreurs.push(`Onglet « ${def.nom} » : le numéro ${formaterNumero(def.numero, numero)} apparaît deux fois (lignes ${vus.get(numero)} et ${n}). Corrige le classeur, puis réessaie.`);
+      continue;
+    }
+    vus.set(numero, n);
+    const lieu = ou(def, n, numero);
+    const valeurs = {};
+    for (const c of def.colonnes) {
+      const v = cellules.get(c.col);
+      if (v && typeof v === 'object' && v.erreur) {
+        ctx.avertissements.push(`${lieu} : la cellule ${c.col}${n} contient une erreur (${v.erreur}), laissée vide.`);
+      }
+      let x;
+      if (c.type === 'date') x = valeurDate(ctx, v, lieu, c.entete.toLowerCase());
+      else if (c.type === 'nombre') x = valeurNombre(ctx, v, lieu, c.entete.toLowerCase());
+      else if (c.type === 'entier') x = valeurNombre(ctx, v, lieu, c.entete.toLowerCase(), true);
+      else x = valeurTexte(v);
+      if (c.champ === 'rubriques') {
+        valeurs.rubriques = valeurs.rubriques || new Array(14).fill(null);
+        valeurs.rubriques[c.rang] = x;
+      } else valeurs[c.champ] = x;
+    }
+    resultat.push({ ligne: n, numero, lieu, valeurs });
+  }
+  return resultat;
+}
+
+/** Numéro INT d'une étiquette « INT-000006 · 08/12/2026 · … » (les 10 premiers caractères). */
+export function numeroDEtiquette(etiquette) {
+  if (typeof etiquette !== 'string') return null;
+  return lireNumero('INT', etiquette.trim().slice(0, 10));
+}
+
+// ------------------------------------------------------------ registre → opérations
+
+const CHAMPS_OPERATION = ONGLETS.registre.colonnes.filter((c) => c.niveau === 'operation');
+
+function construireOperations(ctx, lignes, jeu) {
+  const parNumero = new Map(lignes.map((l) => [l.numero, l]));
+  // 1. Lien direct de chaque ligne vers la 1re ligne de son opération.
+  const parent = new Map();
+  for (const l of lignes) {
+    const lien = l.valeurs.lien;
+    if (!lien) continue;
+    const cible = numeroDEtiquette(lien);
+    if (!cible) {
+      ctx.avertissements.push(`${l.lieu} : « Même opération que » illisible (« ${lien.slice(0, 40)} ») : la ligne est gardée comme une opération à part.`);
+    } else if (cible === l.numero) {
+      ctx.avertissements.push(`${l.lieu} : « Même opération que » pointe vers la même ligne : la ligne est gardée comme une opération à part.`);
+    } else if (!parNumero.has(cible)) {
+      ctx.avertissements.push(`${l.lieu} : « Même opération que » pointe vers ${formaterNumero('INT', cible)}, introuvable : la ligne est gardée comme une opération à part.`);
+    } else parent.set(l.numero, cible);
+  }
+  // 2. Liens en boucle : on coupe la boucle au plus petit numéro.
+  for (const l of lignes) {
+    const chemin = [];
+    const vu = new Set();
+    let n = l.numero;
+    while (parent.has(n) && !vu.has(n)) {
+      vu.add(n);
+      chemin.push(n);
+      n = parent.get(n);
+    }
+    if (parent.has(n) && vu.has(n)) {
+      const boucle = chemin.slice(chemin.indexOf(n));
+      const coupe = Math.min(...boucle);
+      parent.delete(coupe);
+      ctx.avertissements.push(`${parNumero.get(coupe).lieu} : liens « Même opération que » en boucle : cette ligne devient la 1re de son opération.`);
+    }
+  }
+  const racine = (n) => {
+    while (parent.has(n)) n = parent.get(n);
+    return n;
+  };
+  // 3. Une opération par 1re ligne ; ses champs viennent de cette ligne.
+  const groupes = new Map();
+  for (const l of [...lignes].sort((a, b) => a.numero - b.numero)) {
+    const r = racine(l.numero);
+    if (!groupes.has(r)) groupes.set(r, []);
+    groupes.get(r).push(l);
+  }
+  for (const [r, membres] of [...groupes].sort((a, b) => a[0] - b[0])) {
+    const premiere = parNumero.get(r);
+    const champsOp = {};
+    for (const c of CHAMPS_OPERATION) champsOp[c.champ] = premiere.valeurs[c.champ] ?? null;
+    const op = nouvelEnregistrement(champsOp, ctx.maintenant);
+    jeu.operations.push(op);
+    membres.sort((a, b) => (a.numero === r ? -1 : b.numero === r ? 1 : a.numero - b.numero));
+    membres.forEach((l, ordre) => {
+      if (ordre > 0) verifierSuivante(ctx, l, premiere);
+      const v = l.valeurs;
+      if (v.niveau && !NIVEAUX_PARTICIPATION.includes(v.niveau)) {
+        ctx.avertissements.push(`${l.lieu} : niveau de participation inconnu « ${v.niveau} » (gardé, à corriger).`);
+      }
+      jeu.interventions.push(nouvelEnregistrement({
+        numero: l.numero,
+        operationId: op.id,
+        ordre,
+        nom: v.nom,
+        niveau: v.niveau,
+        diagnostic: v.diagnostic,
+        difficultes: v.difficultes,
+        resultat: v.resultat,
+      }, ctx.maintenant));
+    });
+  }
+}
+
+/** Ligne suivante d'une opération : ses champs d'opération sont ceux de la 1re ligne. */
+function verifierSuivante(ctx, l, premiere) {
+  const v = l.valeurs;
+  const p = premiere.valeurs;
+  const ref = formaterNumero('INT', premiere.numero);
+  if (v.date && p.date && v.date !== p.date) {
+    ctx.avertissements.push(`${l.lieu} : date différente de la 1re ligne de l’opération (${ref}) : la date de l’opération, le ${versFr(p.date)}, est gardée.`);
+  }
+  if (v.duree !== null && v.duree !== undefined) {
+    ctx.avertissements.push(`${l.lieu} : durée ignorée, elle se met sur la 1re ligne de l’opération (${ref}).`);
+  }
+  for (const c of CHAMPS_OPERATION) {
+    if (c.champ === 'date' || c.champ === 'duree') continue;
+    if (v[c.champ] && p[c.champ] && v[c.champ] !== p[c.champ]) {
+      ctx.avertissements.push(`${l.lieu} : « ${c.entete} » n’est pas le même que sur la 1re ligne de l’opération (${ref}) : celui de la 1re ligne est gardé.`);
+    }
+  }
+}
+
+// ------------------------------------------------------------ gestes, fiches, notes, évaluations, stages
+
+function construireGestes(ctx, lignes, jeu, interventions) {
+  const parIntervention = new Map();
+  for (const l of lignes) {
+    const v = l.valeurs;
+    let interventionId = null;
+    let lienTexte = null;
+    if (v.lien) {
+      const n = numeroDEtiquette(v.lien);
+      const itv = n ? interventions.get(n) : null;
+      if (itv) interventionId = itv.id;
+      else {
+        lienTexte = v.lien;
+        ctx.avertissements.push(`${l.lieu} : intervention introuvable (« ${v.lien.slice(0, 60)} ») : le geste est gardé, à rattacher dans « Points à corriger ».`);
+      }
+    }
+    if (v.niveau && !NIVEAUX_PARTICIPATION.includes(v.niveau)) {
+      ctx.avertissements.push(`${l.lieu} : niveau de participation inconnu « ${v.niveau} » (gardé, à corriger).`);
+    }
+    let repetitions = v.repetitions;
+    if (repetitions !== null && (repetitions < 1 || repetitions > 999)) {
+      ctx.avertissements.push(`${l.lieu} : nombre de répétitions hors limites (${repetitions}), laissé vide (= 1).`);
+      repetitions = null;
+    }
+    const g = nouvelEnregistrement({
+      numero: l.numero,
+      interventionId,
+      lienTexte,
+      ordre: 0,
+      geste: v.geste,
+      niveau: v.niveau,
+      repetitions,
+      maitrise: v.maitrise,
+      encadreur: v.encadreur,
+      commentaires: v.commentaires,
+    }, ctx.maintenant);
+    jeu.gestes.push(g);
+    const cle = interventionId || `#${lienTexte || ''}`;
+    if (!parIntervention.has(cle)) parIntervention.set(cle, []);
+    parIntervention.get(cle).push(g);
+  }
+  for (const liste of parIntervention.values()) {
+    liste.sort((a, b) => a.numero - b.numero).forEach((g, i) => { g.ordre = i; });
+  }
+}
+
+function construireSimples(ctx, lignes, table, def, interventions = null) {
+  for (const l of lignes) {
+    const v = { ...l.valeurs };
+    const champs = { numero: l.numero };
+    if ('lien' in v) {
+      champs.interventionId = null;
+      champs.lienTexte = null;
+      if (v.lien) {
+        const n = numeroDEtiquette(v.lien);
+        const itv = n && interventions ? interventions.get(n) : null;
+        if (itv) champs.interventionId = itv.id;
+        else {
+          champs.lienTexte = v.lien;
+          ctx.avertissements.push(`${l.lieu} : intervention introuvable (« ${v.lien.slice(0, 60)} ») : le lien est gardé tel quel.`);
+        }
+      }
+      delete v.lien;
+    }
+    if (def === ONGLETS.evaluations && v.niveau && !NIVEAUX_COMPETENCE.includes(v.niveau)) {
+      ctx.avertissements.push(`${l.lieu} : niveau de compétence inconnu « ${v.niveau} » (gardé, à corriger).`);
+    }
+    if (def === ONGLETS.fiches && !v.rubriques) v.rubriques = new Array(14).fill(null);
+    table.push(nouvelEnregistrement({ ...champs, ...v }, ctx.maintenant));
+  }
+}
+
+// ------------------------------------------------------------ paramètres
+
+function lireParametres(ctx, feuille) {
+  const entetes = feuille.lignes.get(1) || new Map();
+  for (const [col, entete] of Object.entries(PARAMETRES.entetes)) {
+    if (cleTexte(entetes.get(col)) !== cleTexte(entete)) {
+      ctx.erreurs.push(`Onglet « ${PARAMETRES.nom} » : en colonne ${col}, l’en-tête « ${entete} » est attendu. Le classeur a peut-être été modifié.`);
+      return { listes: [], dateDebut: null };
+    }
+  }
+  const lignes = [...feuille.lignes.keys()].filter((n) => n > 1).sort((a, b) => a - b);
+  const colonne = (col) => lignes.map((n) => ({ n, v: feuille.lignes.get(n).get(col) }));
+
+  const listes = [];
+  for (const nom of NOMS_LISTES) {
+    const def = LISTES[nom];
+    const vus = new Set();
+    let ordre = 0;
+    for (const { n, v } of colonne(def.colonne)) {
+      const valeur = valeurTexte(v);
+      if (!valeur) continue;
+      if (vus.has(valeur)) {
+        ctx.avertissements.push(`09 Paramètres, ligne ${n} : « ${valeur} » apparaît deux fois dans la liste « ${def.titre} » (gardé une seule fois).`);
+        continue;
+      }
+      vus.add(valeur);
+      const el = { valeur };
+      const cellules = feuille.lignes.get(n);
+      if (def.avecSpecialite) el.specialite = valeurTexte(cellules.get(PARAMETRES.specialiteIntervention));
+      if (def.avecObjectif) {
+        el.objectif = valeurNombre(ctx, cellules.get(PARAMETRES.objectifIntervention), `09 Paramètres, ligne ${n}`, 'objectif', true);
+      }
+      if (def.avecCategorie) el.categorie = valeurTexte(cellules.get(PARAMETRES.categorieCompetence));
+      listes.push(nouvelEnregistrement(elementListe(nom, el, ordre), ctx.maintenant));
+      ordre += 1;
+    }
+  }
+
+  // Listes fixes : les calculs dépendent de leur ordre, l'app garde les siennes.
+  for (const [col, attendu, titre] of [
+    [PARAMETRES.niveauxParticipation, NIVEAUX_PARTICIPATION, 'Niveaux de participation'],
+    [PARAMETRES.niveauxCompetence, NIVEAUX_COMPETENCE, 'Niveaux de compétence'],
+  ]) {
+    const lu = colonne(col).map(({ v }) => valeurTexte(v)).filter(Boolean);
+    if (lu.length && JSON.stringify(lu) !== JSON.stringify([...attendu])) {
+      ctx.avertissements.push(`09 Paramètres : la liste « ${titre} » a été modifiée dans le classeur. L’app garde la liste d’origine, car les calculs dépendent de son ordre.`);
+    }
+  }
+
+  const dateDebut = valeurDate(ctx, feuille.cellules.get(PARAMETRES.dateDebut) ?? null, '09 Paramètres', 'date de début de formation (U2)');
+  return { listes, dateDebut };
+}

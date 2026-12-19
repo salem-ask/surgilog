@@ -29,14 +29,19 @@ js/
   donnees/   modele.js (constantes, numéros, listes), listes-defaut.js (onglet 09 Paramètres),
              enregistrements.js (jeu de données, compteurs), operations.js (vérifier/préparer une saisie),
              listes.js (ajouter, renommer, retirer, réordonner), sauvegarde.js (fichier JSON complet),
+             fusion.js (import « Fusionner » / « Remplacer tout »),
              db.js + migrations.js (IndexedDB), depot.js (état en mémoire + écritures)
   calculs/   dates.js, texte.js, calculs.js (règles du classeur : contrôles, inventaire, périodes, bilans)
   outils/    uuid.js
-  xlsx/      lecture et écriture du classeur (zip, XML)            [à venir]
+  xlsx/      zip.js (lire/écrire un .xlsx), xml.js (petit lecteur XML), classeur.js (onglets, cellules),
+             format.js (colonnes des onglets, comme build.py), import.js (classeur → jeu de données)
+             export.js                                                  [à venir]
   ui/        dom.js (h() : construction du DOM sans innerHTML), composants.js
-             (dialogues, formulaires, recherche avec suggestions, boutons de niveau, toasts)
+             (dialogues, formulaires, recherche avec suggestions, boutons de niveau, toasts),
+             fichiers.js (télécharger, choisir un fichier)
   ecrans/    un fichier par écran : accueil, operation (nouvelle / modifier), journal,
-             corriger (points à corriger), reglages, listes ; commun.js = aides partagées
+             corriger (points à corriger), reglages, listes, sauvegarde, classeur (import/export) ;
+             commun.js = aides partagées
   app.js     routeur (#/...), démarrage, protection du stockage
 outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
 tests/unit/     node --test (calculs, saisie, import/export, sauvegarde)
@@ -73,6 +78,15 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Restaurer = `remplacerTout` (une transaction). Les compteurs ne reculent jamais (`compteursMax`). Avant de remplacer un carnet non vide, l'app propose de télécharger les données actuelles.
 - Si la forme du fichier change : augmenter `VERSION_FORMAT` et savoir relire les anciennes versions.
 
+### Import du classeur (`#/reglages/classeur`)
+
+- Onglets retrouvés par leur nom (exact, puis sans accents, puis par le préfixe « 01 »…) ; en-têtes vérifiés colonne par colonne (`format.js`). Accepte le modèle (textes en ligne) et l'export Google Sheets (sharedStrings, dates en nombres de jours, formules `__xludf.DUMMYFUNCTION` avec valeur en cache).
+- Erreurs bloquantes (rien n'est écrit) : pas un zip, pas d'onglet Registre, en-tête différent, même numéro deux fois. Le reste = avertissements (« À vérifier »), la ligne est quand même importée.
+- Regroupement : une ligne dont la colonne O (« Même opération que ») pointe vers une autre rejoint son opération ; les champs d'opération viennent de la 1re ligne. Lien illisible ou introuvable = opération à part ; boucle coupée au plus petit numéro. Étiquette de lien = `INT-000006 · 08/12/2026 · nom` (les 10 premiers caractères suffisent).
+- Geste sans intervention trouvée : gardé avec `lienTexte`, à rattacher dans « Points à corriger ».
+- Fusionner (`fusion.js`) : même numéro = la version du classeur remplace celle de l'app (l'`id` est gardé) ; nouveaux numéros ajoutés ; rien n'est supprimé (une opération vidée par la fusion est supprimée en douceur). Listes : valeurs manquantes ajoutées. Remplacer tout = le carnet devient le classeur (le nom de l'interne est gardé).
+- Avant d'écrire dans un carnet non vide, `confirmerRemplacement` (écran sauvegarde) propose de télécharger une copie.
+
 ## Commandes
 
 ```
@@ -95,7 +109,7 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Étape 2 : Nouvelle opération + Accueil
 - [x] Étape 3 : Journal + Réglages et listes (+ écran « Points à corriger »)
 - [x] Étape 4 : sauvegarde et restauration JSON
-- [ ] Étape 5 : import du classeur
+- [x] Étape 5 : import du classeur
 - [ ] Étape 6 : export du classeur + test aller-retour
 - [ ] Étape 7 : rapport PDF
 - [ ] Étape 8 : installation, sans connexion, mise à jour, tests Playwright

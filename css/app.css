@@ -636,3 +636,10 @@ dialog.dialogue::backdrop { background: rgba(15, 30, 50, 0.55); }
 .comparaison th[scope="row"] { text-align: left; }
 .comparaison thead th { color: var(--gris); font-size: 0.9em; font-weight: 600; }
 .bouton-fichier { margin: 4px 0 12px; }
+
+/* ------------------------------------------------------------ classeur */
+.etapes { margin: 0 0 12px; padding-left: 22px; }
+.etapes li { margin-bottom: 4px; }
+.choix-import { border: 1px solid var(--bord); border-radius: 10px; padding: 14px; margin: 12px 0; }
+.choix-import h4 { margin: 0 0 6px; color: var(--bleu-fonce); font-size: 1.05em; }
+.choix-import .bouton { margin-top: 4px; }
