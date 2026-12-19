@@ -1,5 +1,6 @@
 // Petit serveur de fichiers pour essayer l'app et lancer les tests d'écran (aucune dépendance).
 // Usage : node tests/outils/serveur.js [port]   puis ouvrir http://localhost:8080/
+// Les tests d'écran servent l'app sous /surgilog/, comme GitHub Pages, pour vérifier les chemins relatifs.
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -20,13 +21,20 @@ const TYPES = {
   '.md': 'text/plain; charset=utf-8',
 };
 
-/** Démarre le serveur et renvoie { url, fermer }. */
-export function demarrerServeur(port = 0) {
+/**
+ * Démarre le serveur et renvoie { url, fermer }.
+ * racine : dossier servi (par défaut le dépôt) ; prefixe : début d'adresse, par exemple '/surgilog/'.
+ */
+export function demarrerServeur(port = 0, { racine = RACINE, prefixe = '/' } = {}) {
+  const base = resolve(racine);
   const serveur = createServer(async (req, res) => {
     try {
-      const chemin = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-      let fichier = normalize(join(RACINE, chemin));
-      if (fichier !== RACINE && !fichier.startsWith(RACINE + sep)) { res.writeHead(403).end(); return; }
+      const complet = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (complet === prefixe.replace(/\/$/, '')) { res.writeHead(301, { Location: prefixe }).end(); return; }
+      if (!complet.startsWith(prefixe)) throw new Error('hors du site');
+      const chemin = complet.slice(prefixe.length - 1);
+      let fichier = normalize(join(base, chemin));
+      if (fichier !== base && !fichier.startsWith(base + sep)) { res.writeHead(403).end(); return; }
       if ((await stat(fichier).catch(() => null))?.isDirectory()) fichier = join(fichier, 'index.html');
       const contenu = await readFile(fichier);
       res.writeHead(200, { 'Content-Type': TYPES[extname(fichier)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
@@ -37,7 +45,10 @@ export function demarrerServeur(port = 0) {
   });
   return new Promise((ok) => {
     serveur.listen(port, '127.0.0.1', () => {
-      ok({ url: `http://localhost:${serveur.address().port}/`, fermer: () => new Promise((f) => serveur.close(f)) });
+      ok({
+        url: `http://localhost:${serveur.address().port}${prefixe}`,
+        fermer: () => new Promise((f) => { serveur.closeAllConnections?.(); serveur.close(f); }),
+      });
     });
   });
 }

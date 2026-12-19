@@ -23,7 +23,8 @@ Le cahier des charges complet est dans `docs/DEMARRAGE.md` : le lire avant toute
 ## Structure
 
 ```
-index.html, sw.js, manifest.webmanifest    racine = site GitHub Pages
+index.html, sw.js, manifest.webmanifest    racine = site GitHub Pages (+ .nojekyll : fichiers servis tels quels)
+icones/                                    icone.svg, icone-masquable.svg (dessins) et PNG 192, 512, masquable 512, apple 180
 css/                                       styles (écran et impression)
 js/
   donnees/   modele.js (constantes, numéros, listes), listes-defaut.js (onglet 09 Paramètres),
@@ -45,9 +46,12 @@ js/
              rapport (rapport PDF) ;
              commun.js = aides partagées
   app.js     routeur (#/...), démarrage, protection du stockage
+  installation.js  service worker, bandeau « Nouvelle version disponible », bouton « Installer »
 outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
-tests/unit/     node --test (calculs, saisie, import/export, sauvegarde)
-tests/e2e/      Playwright, lancé lui aussi avec node --test       [à venir]
+outils/icones.js  refait les PNG à partir des SVG (Chromium de Playwright) : node outils/icones.js
+tests/unit/     node --test (calculs, saisie, import/export, sauvegarde, rapport, pwa)
+tests/e2e/      Playwright, lancé lui aussi avec node --test (aides.js, parcours, hors-connexion, mise-a-jour)
+tests/outils/serveur.js  petit serveur de fichiers (option racine et préfixe /surgilog/)
 ```
 
 Modules : ES modules (`"type": "module"`). Tout ce qui est dans `js/calculs/`, `js/donnees/` (sauf `db.js` et `depot.js`) et `js/xlsx/` doit rester sans dépendance au navigateur, pour être testé dans Node.
@@ -107,11 +111,28 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Sur téléphone, l'inventaire cache la colonne Spécialité et la petite barre (le PDF les garde).
 - Tests : `tests/unit/rapport.test.js` (calculs) ; rendu vérifié avec Playwright `page.pdf()` (3 pages A4 avec les données TEST).
 
+### Installation, sans connexion, mises à jour
+
+- `sw.js` (racine) : à l'installation, copie dans le cache `surgilog-<VERSION>` tous les fichiers de `FICHIERS` (avec `cache: 'reload'`), y compris le modèle `.xlsx` pour l'export sans connexion. Les fichiers sont ensuite servis depuis ce cache ; l'ouverture de l'app (navigation) renvoie toujours `index.html` de la version installée. Les anciens caches sont effacés à l'activation. Rien n'est jamais demandé à un autre site.
+- **Tout nouveau fichier de l'app doit être ajouté à `FICHIERS`** : `tests/unit/pwa.test.js` le vérifie (avec VERSION identique dans `sw.js` et `js/version.js`, manifest et icônes, chemins relatifs, CSP sans site extérieur).
+- Nouvelle version : le navigateur voit que `sw.js` a changé (au chargement, au retour sur l'app au plus toutes les 10 min, toutes les heures). Elle s'installe puis **attend** : bandeau « Nouvelle version disponible – Mettre à jour ». Au clic : `avantMiseAJour()` quitte l'écran comme pour en changer (une nouvelle opération est gardée en brouillon, une modification non enregistrée demande confirmation), puis message `ACTIVER` → `skipWaiting` → `controllerchange` → rechargement. Les autres onglets voient « SURGILOG a été mis à jour » (ou, si la base a migré, « nouvelle version ouverte dans un autre onglet »).
+- Première visite : pas de bandeau ; l'app devient disponible sans connexion dès que le service worker prend la main (`clients.claim`). Réglages affiche « Fonctionne sans connexion : Oui / Pas encore ».
+- Installation : `manifest.webmanifest` (id, start_url et scope `./`, icônes 192/512 + masquable, raccourcis Nouvelle opération et Journal). Réglages propose « Installer SURGILOG sur cet appareil » quand Chrome envoie `beforeinstallprompt`, sinon explique le menu ⋮ → « Ajouter à l'écran d'accueil ».
+- Le service worker est enregistré même si la base ne s'ouvre pas, pour qu'une version corrigée puisse toujours s'installer.
+
+### Tests d'écran (`npm run test:ecrans`)
+
+- Chromium de Playwright, téléphone Pixel 7 et ordinateur 1280 × 800, app servie sous `/surgilog/` comme GitHub Pages. Le navigateur passe par un proxy fermé (seul localhost répond) ; requêtes extérieures et erreurs de console font échouer le test.
+- `parcours` : saisie d'une opération par l'écran, rechargement, tous les écrans sans débordement horizontal.
+- `hors-connexion` : conditions d'installation (CDP `Page.getInstallabilityErrors`), puis sans réseau : saisie, journal, export du classeur, sauvegarde, rapport.
+- `mise-a-jour` : copie de l'app dans un dossier temporaire, nouvelle version 9.9.9 avec une migration n° 2 d'essai, bandeau dans les deux onglets, mise à jour, brouillon et opérations retrouvés, base en version 2, ancien cache effacé.
+- Sans Playwright installé, ces tests sont ignorés (pas d'échec).
+
 ## Commandes
 
 ```
 npm test                 tests unitaires (node --test)
-npm run test:ecrans      tests d'écran Playwright (Pixel 7 + ordinateur, sans connexion)   [à venir]
+npm run test:ecrans      tests d'écran Playwright (Pixel 7 + ordinateur, sans connexion, mise à jour)
 npm run serveur          sert l'app sur http://localhost:8080
 ```
 
@@ -132,7 +153,7 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Étape 5 : import du classeur
 - [x] Étape 6 : export du classeur + test aller-retour
 - [x] Étape 7 : rapport PDF
-- [ ] Étape 8 : installation, sans connexion, mise à jour, tests Playwright
+- [x] Étape 8 : installation, sans connexion, mise à jour, tests Playwright
 - [ ] Étape 9 : vérification par l'utilisateur dans Google Drive
 - [ ] Étape 10 : après le « go », fusion dans `main` et activation de GitHub Pages
 

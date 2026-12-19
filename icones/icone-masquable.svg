@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Variante « masquable » : fond plein, dessin dans la zone sûre (le téléphone découpe la forme). -->
+  <rect width="512" height="512" fill="#1F3A5F"/>
+  <g transform="translate(256 260) scale(0.92) translate(-256 -260)">
+    <path d="M152 104h150l58 58v246a8 8 0 0 1-8 8H152a8 8 0 0 1-8-8V112a8 8 0 0 1 8-8z" fill="#FFFFFF"/>
+    <path d="M302 104v50a8 8 0 0 0 8 8h50z" fill="#BFD5EE"/>
+    <path d="M234 188h44v40h40v44h-40v40h-44v-40h-40v-44h40z" fill="#1F3A5F"/>
+    <rect x="184" y="340" width="144" height="16" rx="8" fill="#93B8E0"/>
+    <rect x="184" y="370" width="96" height="16" rx="8" fill="#93B8E0"/>
+  </g>
+</svg>

@@ -11,6 +11,7 @@ import { ecranListes, ecranListe } from './ecrans/listes.js';
 import * as sauvegarde from './ecrans/sauvegarde.js';
 import * as classeur from './ecrans/classeur.js';
 import * as rapport from './ecrans/rapport.js';
+import { preparerInstallation } from './installation.js';
 
 /** Écrans de l'application : motif de l'adresse (#/…), module, entrée de menu active. */
 const ROUTES = [
@@ -31,6 +32,8 @@ const conteneur = () => document.getElementById('contenu');
 let courant = null;
 let adresseCourante = null;
 let ignorerProchain = false;
+// Mise à jour acceptée : on recharge sans redemander confirmation au navigateur.
+let departAutorise = false;
 
 function lireAdresse() {
   const brute = decodeURIComponent(location.hash.replace(/^#/, '')) || '/';
@@ -99,7 +102,21 @@ async function protegerStockage() {
   }
 }
 
+/**
+ * Avant d'installer une nouvelle version (la page va être rechargée) : on quitte l'écran
+ * comme pour en changer. Une nouvelle opération est gardée en brouillon ; une modification
+ * non enregistrée demande confirmation.
+ */
+async function avantMiseAJour() {
+  if (courant && courant.quitter && !(await courant.quitter())) return false;
+  departAutorise = true;
+  return true;
+}
+
 async function lancer() {
+  // Le service worker est mis en place même si la base ne s'ouvre pas : une nouvelle version
+  // pourra ainsi toujours être installée.
+  preparerInstallation({ avantMiseAJour });
   try {
     await demarrer();
   } catch (e) {
@@ -117,7 +134,7 @@ async function lancer() {
   });
   // Quitter la page avec une saisie en cours : le navigateur demande confirmation.
   window.addEventListener('beforeunload', (e) => {
-    if (courant && courant.nonEnregistre && courant.nonEnregistre()) e.preventDefault();
+    if (!departAutorise && courant && courant.nonEnregistre && courant.nonEnregistre()) e.preventDefault();
   });
   afficherAdresse(lireAdresse());
 }

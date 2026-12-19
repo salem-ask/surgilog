@@ -8,6 +8,7 @@ import { h, remplacer, idUnique, nombre } from '../ui/dom.js';
 import { toast, message } from '../ui/composants.js';
 import { titre } from './commun.js';
 import { VERSION } from '../version.js';
+import { installation, installer } from '../installation.js';
 
 function lien(href, intitule, description) {
   return h('li', {}, h('a', { class: 'operation', href },
@@ -59,14 +60,36 @@ function carteAppareil() {
       h('li', {}, h('span', {}, 'Stockage protégé'), h('strong', {}, protege === true ? 'Oui' : protege === false ? 'Non' : 'Inconnu')),
       h('li', {}, h('span', {}, 'Espace'), espace),
       h('li', {}, h('span', {}, 'Dernière sauvegarde'), h('span', {}, sauvegarde && sauvegarde.le ? versFr(aujourdhui(new Date(sauvegarde.le))) : 'jamais')),
-      h('li', {}, h('span', {}, 'Version de l’app'), h('span', {}, VERSION))),
+      h('li', {}, h('span', {}, 'Version de l’app'), h('span', {}, VERSION)),
+      h('li', {}, h('span', {}, 'Fonctionne sans connexion'), h('strong', {}, installation.horsConnexion ? 'Oui' : 'Pas encore'))),
+    installation.horsConnexion ? null : h('p', { class: 'aide' }, 'L’app se prépare au premier passage avec internet : recharge la page une fois, puis elle s’ouvrira même sans connexion.'),
+    blocInstallation(),
     protege === false ? h('p', { class: 'aide' }, 'Le navigateur peut effacer les données s’il manque de place. Installe l’app sur l’écran d’accueil et fais une sauvegarde chaque semaine.') : null,
     h('p', { class: 'aide' }, 'Tes données restent sur cet appareil : rien n’est envoyé sur internet. Seuls les fichiers que tu exportes en sortent.'));
 }
 
+/** Installer l'app sur l'écran d'accueil (icône, ouverture sans barre d'adresse). */
+function blocInstallation() {
+  if (installation.installee) return null;
+  if (installation.invitation) {
+    return h('button', { type: 'button', class: 'bouton bouton-principal bouton-plein', onclick: () => installer() },
+      'Installer SURGILOG sur cet appareil');
+  }
+  return h('p', { class: 'aide' },
+    'Pour l’installer sur l’écran d’accueil : dans Chrome, ouvre le menu ⋮ puis « Ajouter à l’écran d’accueil » (ou « Installer l’application »).');
+}
+
 export function afficher(conteneur) {
   titre('Réglages');
+  let appareil = null;
+  // Seule la carte « Cet appareil » est redessinée quand l'installation change (les champs restent).
+  const majAppareil = () => {
+    const nouvelle = carteAppareil();
+    if (appareil) appareil.replaceWith(nouvelle);
+    appareil = nouvelle;
+  };
   function rendre() {
+    appareil = carteAppareil();
     remplacer(conteneur,
       h('h1', {}, 'Réglages'),
       carteFormation(),
@@ -74,8 +97,15 @@ export function afficher(conteneur) {
         lien('#/reglages/listes', 'Listes', 'Établissements, services, encadreurs, interventions, gestes…'),
         lien('#/reglages/sauvegarde', 'Sauvegarde et restauration', 'Un fichier de sauvegarde complet, à faire chaque semaine.'),
         lien('#/reglages/classeur', 'Classeur SURGILOG', 'Importer ou exporter le classeur Google Sheets (.xlsx).'))),
-      carteAppareil());
+      appareil);
   }
   rendre();
-  return { detruire: surChangement(rendre) };
+  globalThis.addEventListener('surgilog:installation', majAppareil);
+  const arreter = surChangement(rendre);
+  return {
+    detruire() {
+      arreter();
+      globalThis.removeEventListener('surgilog:installation', majAppareil);
+    },
+  };
 }
