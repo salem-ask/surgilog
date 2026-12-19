@@ -157,6 +157,7 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Étape 8 : installation, sans connexion, mise à jour, tests Playwright
 - [x] Étape 9 : le 19/12/2026, l'export TEST de l'app déposé dans le Drive de l'utilisateur et converti en Google Sheets : formules calculées (spécialité, stage, année de formation, contrôle, liens des gestes, liste automatique X), dates jj/mm/aaaa. Fichier « SURGILOG – TEST export de l'app (données fictives) », à regarder par l'utilisateur.
 - [x] Étape 10 : « go » donné le 19/12/2026, `main` mis à jour, GitHub Pages activé par l'utilisateur (Settings → Pages → `main` / `(root)` ; l'API Pages est bloquée depuis la session cloud). En ligne : https://salem-ask.github.io/surgilog/ (version 1.0.0). Vérifié sur Pixel 7 simulé : fichiers et types corrects, service worker en place, conditions d'installation remplies, saisie et journal sans connexion, aucune requête extérieure.
+- [x] Version 1.0.1 (19/12/2026, « go » de l'utilisateur) : couleurs vert bloc opératoire. En ligne et vérifiée sur Pixel 7 simulé (cache `surgilog-1.0.1`, barre du téléphone #0B5D52, sans connexion OK, aucune erreur).
 - Ensuite : chaque changement passe par la branche, puis `main` après le « go » (augmenter VERSION dans sw.js et js/version.js pour que le bandeau de mise à jour apparaisse).
 
 V2 (pas maintenant) : écrans Inventaire et Bilans, Compétences, Stages, Notes, Fiches, export CSV.
