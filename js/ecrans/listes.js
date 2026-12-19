@@ -118,7 +118,7 @@ export const ecranListe = {
       h('p', {}, h('a', { href: '#/reglages/listes' }, '‹ Listes')),
       h('h1', {}, def.titre),
       h('button', { type: 'button', class: 'bouton bouton-principal bouton-plein', onclick: () => ajouterDansListe(nom) }, '＋ Ajouter'),
-      h('div', { class: 'champ' }, h('label', { for: idRecherche, class: 'visuellement-cache' }, 'Filtrer la liste'), recherche),
+      h('div', { class: 'champ champ-filtre' }, h('label', { for: idRecherche, class: 'visuellement-cache' }, 'Filtrer la liste'), recherche),
       zone);
     return { detruire: surChangement(rendreListe) };
   },

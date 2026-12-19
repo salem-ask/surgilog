@@ -229,6 +229,7 @@ body.mode-saisie { padding-bottom: 0; }
 
 /* ------------------------------------------------------------ champs */
 .champ { margin-bottom: 16px; }
+.champ-filtre { margin-top: 12px; }
 .champ > label, .etiquette {
   display: block;
   margin-bottom: 6px;
