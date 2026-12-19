@@ -1,0 +1,8 @@
+# Jamais de vraies données dans ce dépôt public
+*.json.bak
+sauvegardes/
+exports/
+node_modules/
+test-results/
+playwright-report/
+__pycache__/
