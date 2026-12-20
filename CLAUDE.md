@@ -30,6 +30,7 @@ css/                                       styles (écran et impression)
 js/
   donnees/   modele.js (constantes, numéros, listes), listes-defaut.js (onglet 09 Paramètres),
              enregistrements.js (jeu de données, compteurs), operations.js (vérifier/préparer une saisie),
+             carnets.js (vérifier/préparer une évaluation ou un stage, suppression douce),
              listes.js (ajouter, renommer, retirer, réordonner), sauvegarde.js (fichier JSON complet),
              fusion.js (import « Fusionner » / « Remplacer tout »),
              db.js + migrations.js (IndexedDB), depot.js (état en mémoire + écritures)
@@ -45,13 +46,14 @@ js/
              fichiers.js (télécharger, choisir un fichier)
   ecrans/    un fichier par écran : accueil, operation (nouvelle / modifier), journal,
              corriger (points à corriger), reglages, listes, sauvegarde, classeur (import/export),
-             suivi (page à tuiles), inventaire, rapport (bilans et rapport PDF) ;
+             suivi (page à tuiles), inventaire, rapport (bilans et rapport PDF),
+             competences (liste + page d'une compétence), evaluation (saisie), stages (liste + saisie) ;
              commun.js = aides partagées
   app.js     routeur (#/...), démarrage, protection du stockage
   installation.js  service worker, bandeau « Nouvelle version disponible », bouton « Installer »
 outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
 outils/icones.js  refait les PNG à partir des SVG (Chromium de Playwright) : node outils/icones.js
-tests/unit/     node --test (calculs, saisie, import/export, sauvegarde, rapport, pwa)
+tests/unit/     node --test (calculs, saisie, carnets (évaluations, stages), suivi, import/export, sauvegarde, rapport, pwa)
 tests/e2e/      Playwright, lancé lui aussi avec node --test (aides.js, parcours, hors-connexion, mise-a-jour)
 tests/outils/serveur.js  petit serveur de fichiers (option racine et préfixe /surgilog/)
 ```
@@ -73,8 +75,10 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 ### Écrans
 
 - Navigation par l'adresse (`#/journal`, `#/operation/<id>`…), routes dans `js/app.js`.
-- Barre du bas : Accueil, Journal, + Nouvelle, **Suivi**, Réglages. Suivi (`#/suivi`) mène à Inventaire (`#/inventaire`), Bilans et rapport PDF (`#/rapport`), puis Compétences, Stages, Notes, Fiches (tuiles « Bientôt » tant que l'écran n'existe pas, avec le nombre d'enregistrements déjà gardés).
-- Le journal accepte des filtres dans l'adresse (`#/journal?intervention=…&annee=…&mois=…&etablissement=…&service=…`, depuis l'inventaire) : ils remplacent les filtres en cours, l'année devient Du/Au, puis l'adresse redevient `#/journal`.
+- Barre du bas : Accueil, Journal, + Nouvelle, **Suivi**, Réglages. Suivi (`#/suivi`) mène à Inventaire (`#/inventaire`), Bilans et rapport PDF (`#/rapport`), Compétences (`#/competences`), Stages (`#/stages`), puis Notes, Fiches (tuiles « Bientôt » tant que l'écran n'existe pas, avec le nombre d'enregistrements déjà gardés).
+- Adresses des carnets : `#/competence?nom=…` (page d'une compétence), `#/evaluation` (nouvelle, `?competence=…` la préremplit), `#/evaluation/<id>`, `#/stage`, `#/stage/<id>`.
+- Le routeur (`lireAdresse`, `js/app.js`) ne décode que le chemin : les paramètres sont lus par `URLSearchParams`, pour qu'un nom avec « & » ou « + » reste entier. Construire les adresses avec `new URLSearchParams({ … })`.
+- Le journal accepte des filtres dans l'adresse (`#/journal?intervention=…&annee=…&mois=…&etablissement=…&service=…&stage=…`, depuis l'inventaire ou les stages ; `stage` = id du stage ou `hors`) : ils remplacent les filtres en cours, l'année devient Du/Au, le bloc Filtres reste fermé (une ligne « Filtres : … · Effacer » les résume), puis l'adresse redevient `#/journal`.
 - Un écran exporte `afficher(conteneur, { params, requete })` et peut renvoyer `{ quitter, detruire, nonEnregistre }` (`quitter` peut demander confirmation avant de partir).
 - L'événement `surgilog:rafraichir` redessine l'écran courant ; `depot.surChangement` prévient après chaque écriture.
 - Pas d'attribut `style` (bloqué par la CSP) : tout passe par des classes dans `css/app.css`.
@@ -118,6 +122,14 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Stage d'une date (colonne Q du registre) : parmi les stages qui ont une date de début, celui qui a commencé le plus récemment (à début égal, le dernier saisi) ; s'il est fini à cette date : « Hors stage » (même si un stage plus ancien la couvrait). Sans date de fin = en cours. `construireVue` met `ligne.stage`.
 - Statut d'un stage (colonne K) : Dates à vérifier (fin avant début), À venir, Terminé, En cours.
 
+### Écrans Compétences et Stages (version 1.2)
+
+- Compétences : tuiles (validées / abordées / évaluations), barre des niveaux actuels, « À compléter » (évaluations À compléter ou Validation incomplète, appui = correction), recherche + « Afficher », liste par catégorie (ordre de la liste ; « Plus dans la liste des compétences » pour celles retirées). Badge de niveau : `badgeCompetence` (`commun.js`, couleurs `data-n` 1 à 6).
+- Saisie d'une évaluation : compétence (recherche dans la liste, ajout possible), niveau (6 gros boutons), date (Aujourd'hui / Hier), encadreur facultatif (vide = auto-évaluation), commentaires + rappel. Une ligne dit en direct ce que sera l'évaluation (validée, validation incomplète…). Obligatoires : compétence, niveau, date. Avertissements : date future, validation sans encadreur. Après l'enregistrement : page de la compétence.
+- Stages : liste du plus récent au plus ancien (statut, dates, nombre d'interventions → journal filtré), ligne « Hors stage ». Saisie : établissement ou service (au moins un), spécialité, encadreur, début obligatoire, fin facultative (pas avant le début), objectifs et bilan + rappel. Chevauchement = avertissement seulement.
+- Le stage d'une opération est affiché sous sa date dans le formulaire (s'il existe des stages) et en fin de ligne dans le journal (« Stage STG-001 »).
+- Numéros EVA (2000 au plus) et STG (100 au plus) : capacité du classeur vérifiée avant un nouveau numéro. Textes de plus de 32 767 caractères refusés (sinon l'export serait impossible).
+
 ### Rapport PDF (`#/rapport`)
 
 - Pas de bibliothèque PDF : l'écran affiche le rapport en HTML, le bouton appelle `window.print()` et la personne choisit « Enregistrer au format PDF ». `document.title` (« SURGILOG – Bilan … ») sert de nom de fichier proposé.
@@ -141,7 +153,7 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 ### Tests d'écran (`npm run test:ecrans`)
 
 - Chromium de Playwright, téléphone Pixel 7 et ordinateur 1280 × 800, app servie sous `/surgilog/` comme GitHub Pages. Le navigateur passe par un proxy fermé (seul localhost répond) ; requêtes extérieures et erreurs de console font échouer le test.
-- `parcours` : saisie d'une opération par l'écran, rechargement, tous les écrans sans débordement horizontal, Suivi → Inventaire → journal filtré.
+- `parcours` : saisie d'une opération par l'écran, rechargement, tous les écrans sans débordement horizontal, Suivi → Inventaire → journal filtré, une évaluation saisie (EVA-00001, page de la compétence), un stage saisi (STG-001, en cours) → journal filtré sur le stage.
 - Dans le journal, chercher une intervention par `.operation-titre` (le menu de filtre « Intervention » contient aussi son nom).
 - `hors-connexion` : conditions d'installation (CDP `Page.getInstallabilityErrors`), puis sans réseau : saisie, journal, export du classeur, sauvegarde, rapport.
 - `mise-a-jour` : copie de l'app dans un dossier temporaire, nouvelle version 9.9.9 avec une migration n° 2 d'essai, bandeau dans les deux onglets, mise à jour, brouillon et opérations retrouvés, base en version 2, ancien cache effacé.
@@ -181,6 +193,6 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 ## V2 (plan validé par l'utilisateur le 19/12/2026, mise en ligne en trois fois)
 
 - [x] Version 1.1 : bouton Suivi, Inventaire et objectifs, bilans complets (compétences, notes, stages dans le bilan et le PDF). « Go » le 19/12/2026, en ligne (1.1.0), vérifiée sur Pixel 7 simulé : cache `surgilog-1.1.0`, sans connexion : saisie, Suivi → Inventaire → journal, bilan ; aucune erreur.
-- [ ] Version 1.2 : écrans Compétences (« + Évaluation », niveaux en gros boutons, validation) et Stages (statut, nombre d'interventions, stage visible dans le journal + filtre par stage).
+- [ ] Version 1.2 : écrans Compétences (« + Évaluation », niveaux en gros boutons, validation) et Stages (statut, nombre d'interventions, stage visible dans le journal + filtre par stage). Construite le 20/12/2026 sur la branche (VERSION 1.2.0, tests OK, captures montrées) : en attente du « go ».
 - [ ] Version 1.3 : écrans Notes (liée à une intervention, « Ajouter une note » depuis l'intervention) et Fiches (14 rubriques, lien depuis l'intervention), export CSV du journal (filtres appliqués, avertissement comme la sauvegarde).
 - Dans le PDF : notes et fiches seulement en nombres, jamais leur contenu.

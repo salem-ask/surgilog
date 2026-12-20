@@ -45,6 +45,11 @@ for (const appareil of ['telephone', 'ordinateur']) {
       ['#/suivi', /Inventaire et objectifs/],
       ['#/inventaire', /Chaque intervention compte une fois/],
       ['#/rapport', /Bilans et rapport PDF/],
+      ['#/competences', /Nouvelle évaluation/],
+      ['#/competence?nom=Sutures', /Évaluer cette compétence/],
+      ['#/evaluation', /Date de l’évaluation/],
+      ['#/stages', /Nouveau stage/],
+      ['#/stage', /Objectifs du stage/],
       ['#/reglages', /Version de l’app/],
       ['#/reglages/listes', /Établissements/],
       ['#/reglages/sauvegarde', /Télécharger la sauvegarde/],
@@ -66,6 +71,38 @@ for (const appareil of ['telephone', 'ordinateur']) {
     await page.locator('.operation-titre', { hasText: 'Appendicectomie' }).first().waitFor();
     assert.equal(await page.locator('summary', { hasText: 'Filtres' }).textContent(), 'Filtres · 1 actif');
     assert.equal(await page.getByLabel('Intervention').inputValue(), 'Appendicectomie');
+
+    // Compétences : une évaluation saisie par l'écran, puis le niveau actuel sur la page de la compétence.
+    await page.getByRole('link', { name: 'Suivi', exact: true }).click();
+    await page.getByRole('link', { name: /^Compétences/ }).click();
+    await page.getByRole('link', { name: /Nouvelle évaluation/ }).click();
+    await page.getByRole('combobox', { name: /Compétence/ }).fill('sutur');
+    await page.getByRole('option', { name: /Sutures/ }).first().click();
+    await page.getByRole('button', { name: 'Réalisé sous supervision', exact: true }).click();
+    await page.getByText('Auto-évaluation (sans encadreur).').waitFor();
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Évaluation enregistrée \(EVA-00001\)/).waitFor();
+    await page.waitForURL(/#\/competence\?nom=Sutures$/);
+    await page.getByRole('heading', { name: 'Sutures', level: 1 }).waitFor();
+    await page.locator('.ligne-lien', { hasText: 'EVA-00001' }).getByText('Auto-évaluation').waitFor();
+    assert.equal(await largeurDepassee(page), 0, 'la page de la compétence déborde sur le côté');
+
+    // Stages : un stage saisi par l'écran ; l'intervention du jour y est rattachée.
+    await page.goto(serveur.url + '#/stages');
+    await page.getByRole('link', { name: /Nouveau stage/ }).click();
+    await page.getByLabel('Service', { exact: true }).selectOption({ label: '＋ Ajouter à la liste…' });
+    await page.getByRole('dialog').getByLabel('Nom').fill('TEST Service 1');
+    await page.getByRole('dialog').getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByLabel('Début', { exact: true }).fill('2020-01-01');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Stage enregistré \(STG-001\)/).waitFor();
+    await page.waitForURL(/#\/stages$/);
+    await page.getByText('En cours', { exact: true }).waitFor();
+    assert.equal(await largeurDepassee(page), 0, 'les stages débordent sur le côté');
+    await page.getByRole('link', { name: /1 intervention → voir dans le journal/ }).click();
+    await page.waitForURL(/#\/journal$/);
+    await page.locator('.operation', { hasText: 'Stage STG-001' }).first().waitFor();
+    assert.match(await page.getByLabel('Stage', { exact: true }).locator('option:checked').textContent(), /^STG-001/);
 
     // Sur téléphone, la barre de navigation est en bas ; sur ordinateur, sur le côté.
     const nav = await page.locator('.navigation').boundingBox();

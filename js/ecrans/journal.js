@@ -4,7 +4,8 @@
 import { surChangement } from '../donnees/depot.js';
 import { NIVEAUX_PARTICIPATION, MOIS } from '../donnees/modele.js';
 import { passeFiltres, pointsACorriger } from '../calculs/calculs.js';
-import { aujourdhui, libelleMois, iso, finDeMois } from '../calculs/dates.js';
+import { stagesDates, nomStage, datesStage, HORS_STAGE } from '../calculs/stages.js';
+import { aujourdhui, libelleMois, iso, finDeMois, versFr } from '../calculs/dates.js';
 import { comparerFr } from '../calculs/texte.js';
 import { h, remplacer, idUnique, pluriel } from '../ui/dom.js';
 import { vueActuelle, operationsDepuisLignes, carteOperation, valeursListe, titre } from './commun.js';
@@ -13,21 +14,23 @@ const PAR_PAGE = 40;
 
 // Les filtres sont gardés tant que l'app est ouverte : on les retrouve en revenant d'une modification.
 // « mois » (un mois de toutes les années) n'arrive que depuis l'inventaire.
-const filtres = { recherche: '', debut: '', fin: '', specialite: '', intervention: '', niveau: '', etablissement: '', service: '', mois: '' };
-const CLES_FILTRES = ['debut', 'fin', 'specialite', 'intervention', 'niveau', 'etablissement', 'service', 'mois'];
+// « stage » : identifiant d'un stage, ou « hors » pour les interventions hors stage.
+const filtres = { recherche: '', debut: '', fin: '', specialite: '', intervention: '', niveau: '', etablissement: '', service: '', stage: '', mois: '' };
+const CLES_FILTRES = ['debut', 'fin', 'specialite', 'intervention', 'niveau', 'etablissement', 'service', 'stage', 'mois'];
 let pages = 1;
 
 /**
- * Filtres reçus dans l'adresse (#/journal?intervention=…&annee=2026&mois=12…), depuis l'inventaire :
+ * Filtres reçus dans l'adresse (#/journal?intervention=…&annee=2026&mois=12…), depuis l'inventaire
+ * ou les stages (#/journal?stage=…) :
  * ils remplacent les filtres en cours. Une année (et un mois) devient des dates Du / Au.
  * Renvoie vrai si l'adresse contenait des filtres.
  */
 function filtresDepuisAdresse(requete) {
   if (!requete) return false;
-  const cles = ['intervention', 'specialite', 'niveau', 'etablissement', 'service', 'annee', 'mois'];
+  const cles = ['intervention', 'specialite', 'niveau', 'etablissement', 'service', 'stage', 'annee', 'mois'];
   if (!cles.some((k) => requete.get(k))) return false;
   for (const k of [...CLES_FILTRES, 'recherche']) filtres[k] = '';
-  for (const k of ['intervention', 'specialite', 'niveau', 'etablissement', 'service']) filtres[k] = requete.get(k) || '';
+  for (const k of ['intervention', 'specialite', 'niveau', 'etablissement', 'service', 'stage']) filtres[k] = requete.get(k) || '';
   const annee = Number(requete.get('annee'));
   const mois = Number(requete.get('mois'));
   const moisValide = Number.isInteger(mois) && mois >= 1 && mois <= 12;
@@ -41,11 +44,13 @@ function filtresDepuisAdresse(requete) {
   return true;
 }
 
+/** Menu de filtre. options : valeurs, ou paires [valeur, libellé]. */
 function menu(etiquette, cle, options) {
   const id = idUnique('filtre');
+  const paires = options.map((o) => (Array.isArray(o) ? o : [o, o]));
   const select = h('select', { id },
     h('option', { value: '' }, 'Tous'),
-    options.map((o) => h('option', { value: o, selected: filtres[cle] === o }, o)));
+    paires.map(([v, l]) => h('option', { value: v, selected: filtres[cle] === v }, l)));
   select.addEventListener('change', () => { filtres[cle] = select.value; pages = 1; select.dispatchEvent(new CustomEvent('filtre', { bubbles: true })); });
   return h('div', { class: 'champ' }, h('label', { for: id }, etiquette), select);
 }
@@ -57,9 +62,26 @@ function champDate(etiquette, cle) {
   return h('div', { class: 'champ' }, h('label', { for: id }, etiquette), input);
 }
 
+/** Filtres en cours, en clair : « du 01/12/2026 au 31/12/2026 », « Appendicectomie », « stage STG-001 · … ». */
+function descriptionFiltres(vue) {
+  const parties = [];
+  if (filtres.debut && filtres.fin) parties.push(`du ${versFr(filtres.debut)} au ${versFr(filtres.fin)}`);
+  else if (filtres.debut) parties.push(`depuis le ${versFr(filtres.debut)}`);
+  else if (filtres.fin) parties.push(`jusqu’au ${versFr(filtres.fin)}`);
+  if (filtres.mois) parties.push(`${MOIS[Number(filtres.mois) - 1].toLowerCase()}, toutes les années`);
+  for (const k of ['specialite', 'intervention', 'niveau', 'etablissement', 'service']) if (filtres[k]) parties.push(filtres[k]);
+  if (filtres.stage === 'hors') parties.push(HORS_STAGE);
+  else if (filtres.stage) {
+    const st = vue.stages.find((x) => x.id === filtres.stage);
+    parties.push(st ? `stage ${nomStage(st)}` : 'stage supprimé');
+  }
+  return parties;
+}
+
 export function afficher(conteneur, { requete } = {}) {
   titre('Journal');
-  if (filtresDepuisAdresse(requete)) {
+  const depuisAdresse = filtresDepuisAdresse(requete);
+  if (depuisAdresse) {
     // L'adresse redevient #/journal : en revenant d'une opération, on retrouve les filtres choisis ensuite.
     history.replaceState(null, '', '#/journal');
   }
@@ -80,7 +102,8 @@ export function afficher(conteneur, { requete } = {}) {
   }
   const resumeFiltres = h('span', { class: 'facultatif' });
   const zoneFiltres = h('div', { class: 'repli-contenu' });
-  const details = h('details', { class: 'repli', open: filtresActifs() > 0 },
+  // Venant de l'inventaire ou d'un stage, le bloc reste fermé pour montrer tout de suite les résultats.
+  const details = h('details', { class: 'repli', open: filtresActifs() > 0 && !depuisAdresse },
     h('summary', {}, 'Filtres', resumeFiltres), zoneFiltres);
   details.addEventListener('filtre', () => rendreResultats());
 
@@ -90,6 +113,8 @@ export function afficher(conteneur, { requete } = {}) {
     const services = [...new Set([...valeursListe('services'), ...vue.lignes.map((l) => l.service).filter(Boolean)])];
     const specialites = [...new Set([...valeursListe('specialites'), ...vue.lignes.map((l) => l.specialite).filter(Boolean)])];
     const interventions = [...new Set([...vue.lignes.map((l) => l.nom).filter(Boolean), filtres.intervention].filter(Boolean))].sort(comparerFr);
+    // Stages, le plus récent d'abord, puis « Hors stage ».
+    const stages = stagesDates(vue.stages).reverse().map((st) => [st.id, `${nomStage(st)} (${datesStage(st)})`]);
     remplacer(zoneFiltres,
       h('div', { class: 'ligne-champs' }, champDate('Du', 'debut'), champDate('Au', 'fin')),
       filtres.mois ? h('p', { class: 'message message-info' }, `Mois de ${MOIS[Number(filtres.mois) - 1].toLowerCase()}, toutes les années (choisi dans l’inventaire).`) : null,
@@ -98,15 +123,18 @@ export function afficher(conteneur, { requete } = {}) {
       menu('Niveau de participation', 'niveau', NIVEAUX_PARTICIPATION),
       menu('Établissement', 'etablissement', etablissements),
       menu('Service', 'service', services),
+      stages.length || filtres.stage ? menu('Stage', 'stage', [...stages, ['hors', HORS_STAGE]]) : null,
       h('button', {
         type: 'button', class: 'bouton',
-        onclick: () => {
-          for (const k of CLES_FILTRES) filtres[k] = '';
-          pages = 1;
-          rendreFiltres();
-          rendreResultats();
-        },
+        onclick: effacerFiltres,
       }, 'Effacer les filtres'));
+  }
+
+  function effacerFiltres() {
+    for (const k of CLES_FILTRES) filtres[k] = '';
+    pages = 1;
+    rendreFiltres();
+    rendreResultats();
   }
 
   function rendreResultats() {
@@ -138,7 +166,11 @@ export function afficher(conteneur, { requete } = {}) {
       }
       liste.append(h('li', {}, carteOperation(o, statuts)));
     }
+    const description = n ? descriptionFiltres(vue) : [];
     remplacer(zoneResultats,
+      description.length ? h('div', { class: 'filtres-resume' },
+        h('p', {}, h('strong', {}, 'Filtres : '), description.join(' · ')),
+        h('button', { type: 'button', class: 'bouton-lien', onclick: effacerFiltres }, 'Effacer')) : null,
       h('p', { class: 'discret' }, lignes.length
         ? `${pluriel(lignes.length, 'intervention')} dans ${pluriel(ops.length, 'opération')}`
         : 'Aucune intervention ne correspond à ta recherche.'),

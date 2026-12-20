@@ -192,6 +192,9 @@ export function passeFiltres(ligne, f = {}) {
   if (f.niveau && ligne.niveau !== f.niveau) return false;
   if (f.etablissement && ligne.etablissement !== f.etablissement) return false;
   if (f.service && ligne.service !== f.service) return false;
+  // Stage : identifiant du stage, ou « hors » pour les interventions hors stage.
+  if (f.stage === 'hors' && ligne.stage) return false;
+  if (f.stage && f.stage !== 'hors' && (!ligne.stage || ligne.stage.id !== f.stage)) return false;
   if (f.recherche) {
     const op = ligne.operation;
     const itv = ligne.intervention;

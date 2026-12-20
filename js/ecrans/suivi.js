@@ -1,9 +1,9 @@
 // Suivi : la page qui mène à tout ce qui se consulte (inventaire, bilans et rapport PDF)
-// et aux carnets qui se remplissent de temps en temps (compétences, stages, notes, fiches).
+// et aux carnets qui se remplissent de temps en temps (compétences, stages, puis notes et fiches).
 
 import { inventaireFiltre } from '../calculs/calculs.js';
 import { etatCompetences } from '../calculs/competences.js';
-import { statutStage, nomStage } from '../calculs/stages.js';
+import { statutStage, nomStage, stagesDates } from '../calculs/stages.js';
 import { aujourdhui } from '../calculs/dates.js';
 import { h, remplacer, nombre, pluriel } from '../ui/dom.js';
 import { vueActuelle, titre } from './commun.js';
@@ -39,7 +39,7 @@ export function afficher(conteneur) {
   const competences = etatCompetences(vue.listes.competences, vue.evaluations);
   const validees = competences.filter((c) => c.valideeLe).length;
   const evaluations = vue.evaluations.filter((e) => e.competence).length;
-  const stagesEnCours = vue.stages.filter((s) => statutStage(s, jour) === 'En cours');
+  const stagesEnCours = stagesDates(vue.stages).filter((st) => statutStage(st, jour) === 'En cours');
   const notes = vue.notes.length;
   const fiches = vue.fiches.filter((f) => f.intervention).length;
 
@@ -51,10 +51,16 @@ export function afficher(conteneur) {
         'Combien de fois tu as fait chaque intervention, à quel niveau, et où tu en es de tes objectifs.', chiffreInventaire),
       tuile('#/rapport', 'Bilans et rapport PDF',
         'Le bilan d’un mois, d’un trimestre, d’une année… à imprimer ou à enregistrer en PDF pour ton encadreur.', null),
-      tuileBientot('Compétences', 'Les évaluations de tes compétences et leur validation par un encadreur.', '1.2',
-        evaluations ? `${pluriel(evaluations, 'évaluation')} (${pluriel(validees, 'compétence validée', 'compétences validées')})` : null),
-      tuileBientot('Stages', 'Tes stages et leurs dates : chaque intervention est rattachée à son stage.', '1.2',
-        vue.stages.length ? `${pluriel(vue.stages.length, 'stage')}${stagesEnCours.length ? ` (en cours : ${nomStage(stagesEnCours[stagesEnCours.length - 1])})` : ''}` : null),
+      tuile('#/competences', 'Compétences',
+        'Les évaluations de tes compétences et leur validation par un encadreur.',
+        competences.length
+          ? `${pluriel(validees, 'compétence validée', 'compétences validées')} sur ${nombre(competences.length)}${evaluations ? ` · ${pluriel(evaluations, 'évaluation')}` : ''}`
+          : 'La liste des compétences est vide.'),
+      tuile('#/stages', 'Stages',
+        'Tes stages et leurs dates : chaque intervention est rattachée à son stage.',
+        vue.stages.length
+          ? `${pluriel(vue.stages.length, 'stage')}${stagesEnCours.length ? ` · en cours : ${nomStage(stagesEnCours[stagesEnCours.length - 1])}` : ''}`
+          : 'Aucun stage pour l’instant.'),
       tuileBientot('Notes', 'Ce que tu as appris, les questions à approfondir, les points à réviser.', '1.3',
         notes ? pluriel(notes, 'note') : null),
       tuileBientot('Fiches d’interventions', 'Ta bibliothèque de fiches techniques, une par intervention.', '1.3',

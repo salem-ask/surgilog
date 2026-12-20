@@ -9,6 +9,7 @@ import {
   normaliserBrouillon, verifierBrouillon, preparerEnregistrement, preparerSuppression, brouillonDepuisOperation,
 } from '../donnees/operations.js';
 import { specialiteDe } from '../calculs/calculs.js';
+import { stagesDates, stageDe, nomStage, HORS_STAGE } from '../calculs/stages.js';
 import { aujourdhui, ajouterJours, versFr } from '../calculs/dates.js';
 import { h, remplacer, idUnique, annoncer } from '../ui/dom.js';
 import {
@@ -91,14 +92,24 @@ export function afficher(conteneur, { params }) {
   // ---------------------------------------------------------------- opération
   const champDate = h('input', {
     type: 'date', id: idUnique('date'), value: brouillon.date || '', max: '2999-12-31', required: true,
-    oninput: () => { brouillon.date = champDate.value || null; majRaccourcis(); changement(); },
+    oninput: () => { brouillon.date = champDate.value || null; majRaccourcis(); majStage(); changement(); },
   });
+  // Stage de cette date (seulement si des stages sont saisis) : il se déduit de la date.
+  const infoStage = h('p', { class: 'aide', 'aria-live': 'polite' });
+  function majStage() {
+    const stages = stagesDates(etat.stages);
+    infoStage.hidden = !stages.length;
+    if (!stages.length) return;
+    const st = stageDe(brouillon.date, stages);
+    infoStage.textContent = `Stage : ${st ? nomStage(st) : HORS_STAGE}`;
+  }
+  majStage();
   const raccourcis = [
     ['Aujourd’hui', () => aujourdhui()],
     ['Hier', () => ajouterJours(aujourdhui(), -1)],
   ].map(([libelle, valeur]) => h('button', {
     type: 'button', class: 'puce',
-    onclick: () => { champDate.value = valeur(); brouillon.date = champDate.value; majRaccourcis(); changement(); },
+    onclick: () => { champDate.value = valeur(); brouillon.date = champDate.value; majRaccourcis(); majStage(); changement(); },
   }, libelle));
   function majRaccourcis() {
     raccourcis[0].setAttribute('aria-pressed', String(brouillon.date === aujourdhui()));
@@ -149,7 +160,8 @@ export function afficher(conteneur, { params }) {
     h('div', { class: 'champ' },
       h('label', { for: champDate.id }, 'Date'),
       champDate,
-      h('div', { class: 'raccourcis' }, raccourcis)),
+      h('div', { class: 'raccourcis' }, raccourcis),
+      infoStage),
     h('div', { class: 'champ' },
       h('div', { class: 'lieu-resume' },
         h('div', {}, h('span', { class: 'etiquette' }, 'Lieu et encadreur'), resumeLieu),

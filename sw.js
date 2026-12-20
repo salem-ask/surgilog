@@ -13,7 +13,7 @@
 //     IndexedDB : elles ne sont jamais touchées ici) ;
 //   - les fichiers de l'app sont servis depuis le cache ; rien n'est demandé à d'autres sites.
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const PREFIXE = 'surgilog-';
 const CACHE = PREFIXE + VERSION;
 
@@ -36,6 +36,7 @@ const FICHIERS = [
   'js/calculs/rapport.js',
   'js/calculs/stages.js',
   'js/calculs/texte.js',
+  'js/donnees/carnets.js',
   'js/donnees/db.js',
   'js/donnees/depot.js',
   'js/donnees/enregistrements.js',
@@ -50,6 +51,8 @@ const FICHIERS = [
   'js/ecrans/classeur.js',
   'js/ecrans/commun.js',
   'js/ecrans/corriger.js',
+  'js/ecrans/competences.js',
+  'js/ecrans/evaluation.js',
   'js/ecrans/inventaire.js',
   'js/ecrans/journal.js',
   'js/ecrans/listes.js',
@@ -57,6 +60,7 @@ const FICHIERS = [
   'js/ecrans/rapport.js',
   'js/ecrans/reglages.js',
   'js/ecrans/sauvegarde.js',
+  'js/ecrans/stages.js',
   'js/ecrans/suivi.js',
   'js/outils/uuid.js',
   'js/ui/composants.js',

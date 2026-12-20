@@ -13,6 +13,9 @@ import * as classeur from './ecrans/classeur.js';
 import * as rapport from './ecrans/rapport.js';
 import * as suivi from './ecrans/suivi.js';
 import * as inventaire from './ecrans/inventaire.js';
+import { ecranCompetences, ecranCompetence } from './ecrans/competences.js';
+import * as evaluation from './ecrans/evaluation.js';
+import { ecranStages, ecranStage } from './ecrans/stages.js';
 import { preparerInstallation } from './installation.js';
 
 /** Écrans de l'application : motif de l'adresse (#/…), module, entrée de menu active. */
@@ -25,6 +28,13 @@ const ROUTES = [
   { motif: /^\/suivi$/, ecran: suivi, nav: 'suivi' },
   { motif: /^\/inventaire$/, ecran: inventaire, nav: 'suivi' },
   { motif: /^\/rapport$/, ecran: rapport, nav: 'suivi' },
+  { motif: /^\/competences$/, ecran: ecranCompetences, nav: 'suivi' },
+  { motif: /^\/competence$/, ecran: ecranCompetence, nav: 'suivi' },
+  { motif: /^\/evaluation$/, ecran: evaluation, nav: 'suivi' },
+  { motif: /^\/evaluation\/([\w-]+)$/, ecran: evaluation, nav: 'suivi' },
+  { motif: /^\/stages$/, ecran: ecranStages, nav: 'suivi' },
+  { motif: /^\/stage$/, ecran: ecranStage, nav: 'suivi' },
+  { motif: /^\/stage\/([\w-]+)$/, ecran: ecranStage, nav: 'suivi' },
   { motif: /^\/reglages$/, ecran: reglages, nav: 'reglages' },
   { motif: /^\/reglages\/listes$/, ecran: ecranListes, nav: 'reglages' },
   { motif: /^\/reglages\/liste\/(\w+)$/, ecran: ecranListe, nav: 'reglages' },
@@ -39,10 +49,17 @@ let ignorerProchain = false;
 // Mise à jour acceptée : on recharge sans redemander confirmation au navigateur.
 let departAutorise = false;
 
+/**
+ * Chemin et paramètres de l'adresse (#/chemin?cle=valeur). Seul le chemin est décodé ici :
+ * les paramètres sont lus par URLSearchParams, pour qu'un nom contenant « & » ou « + » reste entier.
+ */
 function lireAdresse() {
-  const brute = decodeURIComponent(location.hash.replace(/^#/, '')) || '/';
-  const [chemin, requete = ''] = brute.split('?');
-  return { chemin, requete: new URLSearchParams(requete), brute };
+  const brute = location.hash.replace(/^#/, '') || '/';
+  const i = brute.indexOf('?');
+  const cheminBrut = i >= 0 ? brute.slice(0, i) : brute;
+  let chemin;
+  try { chemin = decodeURIComponent(cheminBrut); } catch { chemin = cheminBrut; }
+  return { chemin: chemin || '/', requete: new URLSearchParams(i >= 0 ? brute.slice(i + 1) : ''), brute };
 }
 
 async function naviguer() {

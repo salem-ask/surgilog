@@ -690,6 +690,41 @@ a.inventaire-ligne:hover .inventaire-nom { text-decoration: underline; }
 .case { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 8px 0; cursor: pointer; }
 .case input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--principal); }
 
+/* ------------------------------------------------------------ compétences et stages */
+.bouton-haut { margin-bottom: var(--marge); }
+a.bouton-lien { display: inline-flex; align-items: center; padding-left: 0; padding-right: 0; }
+.ligne-lien { display: block; padding: 12px 0; color: inherit; text-decoration: none; }
+a.ligne-lien:hover .ligne-lien-titre { text-decoration: underline; }
+.ligne-lien-entete { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.ligne-lien-titre { font-weight: 600; color: var(--principal); overflow-wrap: anywhere; min-width: 0; }
+a.ligne-lien-titre { display: inline-flex; align-items: center; min-height: 44px; }
+.ligne-lien .puces { margin: 4px 0 2px; gap: 6px; }
+.ligne-lien .mention-validee { white-space: normal; }
+.apercu {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--gris);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.carte-alerte { border-left: 5px solid var(--alerte); }
+.barre-competences { height: 14px; margin: 4px 0 10px; }
+.legende-competences { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 2px 16px; font-size: 0.9rem; }
+@media (min-width: 560px) { .legende-competences { grid-template-columns: 1fr 1fr; } }
+.legende-competences li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.legende-competences li span:nth-child(2) { flex: 1; }
+.legende-competences strong { font-variant-numeric: tabular-nums; }
+.legende-competences .pastille { background: var(--couleur-niveau); border: 1px solid var(--bord-fort); }
+.filtres-competences .champ { margin-bottom: 8px; }
+.stage { padding: 4px 0; }
+.stage > div { margin-top: 2px; }
+.filtres-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 8px; }
+.filtres-resume p { margin: 0; }
+.badge-termine { background: #E4E7EB; color: var(--texte); border-color: transparent; }
+
 /* ------------------------------------------------------------ rapport PDF */
 .grille-periode { display: grid; grid-template-columns: 1fr; gap: 0 12px; }
 @media (min-width: 560px) { .grille-periode { grid-template-columns: 1fr 1fr; } }

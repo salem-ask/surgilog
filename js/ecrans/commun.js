@@ -1,7 +1,7 @@
 // Outils partagés par les écrans : accès aux listes, éléments récents, ajouts dans les listes.
 
 import { etat, ecrire, versionEtat } from '../donnees/depot.js';
-import { LISTES, NIVEAUX_PARTICIPATION, formaterNumero } from '../donnees/modele.js';
+import { LISTES, NIVEAUX_PARTICIPATION, NIVEAUX_COMPETENCE, NIVEAU_COMPETENCE_VALIDE, formaterNumero } from '../donnees/modele.js';
 import { elementsDe, verifierValeur, preparerAjout } from '../donnees/listes.js';
 import { construireVue } from '../calculs/calculs.js';
 import { versFr } from '../calculs/dates.js';
@@ -79,6 +79,14 @@ export function badgeNiveau(niveau) {
   return h('span', { class: 'badge', dataset: numeroNiveau(niveau) ? { n: numeroNiveau(niveau) } : {} }, niveau);
 }
 
+/** Badge coloré d'un niveau de compétence (« ✓ » pour une compétence validée). */
+export function badgeCompetence(niveau, valide = false) {
+  const i = NIVEAUX_COMPETENCE.indexOf(niveau);
+  if (!niveau) return h('span', { class: 'badge badge-alerte' }, 'Niveau à compléter');
+  return h('span', { class: 'badge', dataset: i >= 0 ? { n: String(i + 1) } : {} },
+    niveau === NIVEAU_COMPETENCE_VALIDE && valide ? `✓ ${niveau}` : niveau);
+}
+
 /** Étiquette d'une intervention comme dans le classeur : « INT-000006 · 08/12/2026 · Laparotomie ». */
 export function etiquetteIntervention(ligne) {
   return [formaterNumero('INT', ligne.numero), versFr(ligne.date), ligne.nom].filter(Boolean).join(' · ');
@@ -121,7 +129,9 @@ export function operationsDepuisLignes(lignes) {
 /** Carte d'une opération (accueil, journal) : un lien vers sa modification. */
 export function carteOperation({ operation, lignes }, statuts = null) {
   const problemes = statuts ? lignes.map((l) => statuts.get(l.id)).filter((s) => s && s !== 'OK') : [];
-  const lieuTexte = lieu(operation);
+  // Le stage dépend de la date : il est le même pour toutes les interventions de l'opération.
+  const stage = lignes[0] && lignes[0].stage;
+  const lieuTexte = [lieu(operation), stage ? `Stage ${formaterNumero('STG', stage.numero)}` : null].filter(Boolean).join(' · ');
   return h('a', { class: 'operation', href: `#/operation/${operation.id}` },
     h('div', { class: 'operation-entete' },
       h('span', {}, operation.date ? versFr(operation.date) : 'Date à compléter'),
