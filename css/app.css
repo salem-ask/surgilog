@@ -37,7 +37,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+/* Un élément amené à l'écran (message d'erreur…) ne passe pas sous l'en-tête fixe. */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(72px + env(safe-area-inset-top)); }
 
 body {
   margin: 0;
@@ -606,7 +607,8 @@ dialog.dialogue::backdrop { background: rgba(15, 30, 50, 0.55); }
   .navigation .navigation-plus { order: -1; margin-bottom: 8px; background: var(--principal); color: var(--blanc); }
   .navigation .navigation-plus svg { width: 26px; height: 26px; padding: 0; background: none; }
   .navigation .navigation-plus[aria-current="page"] { background: var(--principal-moyen); color: var(--blanc); }
-  .entete { position: fixed; left: 0; right: 0; }
+  /* L'en-tête passe au-dessus du menu de gauche : le nom SURGILOG reste visible en haut à gauche. */
+  .entete { position: fixed; left: 0; right: 0; z-index: 35; }
   .contenu { padding-top: calc(56px + var(--marge) + 8px); }
   .niveaux { grid-template-columns: 1fr 1fr; }
   .tuiles { grid-template-columns: repeat(4, 1fr); }
@@ -669,8 +671,6 @@ a.tuile-suivi:hover .tuile-suivi-titre { text-decoration: underline; }
 .tuile-suivi-titre { font-size: 1.1rem; font-weight: 700; color: var(--principal); }
 .tuile-suivi-texte { font-size: 0.9rem; }
 .tuile-suivi-chiffre { font-size: 0.875rem; color: var(--gris); font-weight: 600; }
-.tuile-bientot { border-left-color: var(--bord); box-shadow: none; border: 1px dashed var(--bord-fort); border-left-width: 5px; }
-.tuile-bientot .tuile-suivi-titre { color: var(--gris); }
 
 /* ------------------------------------------------------------ inventaire */
 .tuiles-inventaire { grid-template-columns: repeat(3, 1fr); }
@@ -724,6 +724,18 @@ a.ligne-lien-titre { display: inline-flex; align-items: center; min-height: 44px
 .filtres-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 8px; }
 .filtres-resume p { margin: 0; }
 .badge-termine { background: #E4E7EB; color: var(--texte); border-color: transparent; }
+
+/* ------------------------------------------------------------ notes, fiches, export CSV */
+.journal-compte { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; margin: 0 0 4px; }
+.journal-compte p { margin: 0; }
+.lien-action { color: var(--lien); text-decoration: underline; white-space: nowrap; }
+.segment-souple { grid-template-columns: repeat(auto-fit, minmax(6.5em, 1fr)); }
+.carnet-intervention { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--bord); }
+.liens-carnet { display: flex; flex-wrap: wrap; gap: 0 20px; }
+/* Les textes longs (notes, rubriques des fiches) s'agrandissent avec leur contenu là où le navigateur le permet. */
+@supports (field-sizing: content) {
+  .texte-extensible { field-sizing: content; min-height: 88px; max-height: 60vh; }
+}
 
 /* ------------------------------------------------------------ rapport PDF */
 .grille-periode { display: grid; grid-template-columns: 1fr; gap: 0 12px; }

@@ -1,10 +1,11 @@
 // Suivi : la page qui mène à tout ce qui se consulte (inventaire, bilans et rapport PDF)
-// et aux carnets qui se remplissent de temps en temps (compétences, stages, puis notes et fiches).
+// et aux carnets qui se remplissent de temps en temps (compétences, stages, notes et fiches).
 
 import { inventaireFiltre } from '../calculs/calculs.js';
 import { etatCompetences } from '../calculs/competences.js';
 import { statutStage, nomStage, stagesDates } from '../calculs/stages.js';
 import { aujourdhui } from '../calculs/dates.js';
+import { normaliser } from '../calculs/texte.js';
 import { h, remplacer, nombre, pluriel } from '../ui/dom.js';
 import { vueActuelle, titre } from './commun.js';
 
@@ -14,14 +15,6 @@ function tuile(href, intitule, description, chiffre) {
     h('span', { class: 'tuile-suivi-titre' }, intitule),
     h('span', { class: 'tuile-suivi-texte' }, description),
     chiffre ? h('span', { class: 'tuile-suivi-chiffre' }, chiffre) : null));
-}
-
-/** Tuile d'un écran qui n'existe pas encore : les données sont déjà gardées. */
-function tuileBientot(intitule, description, version, deja) {
-  return h('li', {}, h('div', { class: 'tuile-suivi tuile-bientot', 'aria-disabled': 'true' },
-    h('span', { class: 'tuile-suivi-titre' }, intitule, ' ', h('span', { class: 'badge' }, 'Bientôt')),
-    h('span', { class: 'tuile-suivi-texte' }, description),
-    h('span', { class: 'tuile-suivi-chiffre' }, deja ? `Déjà dans l’app : ${deja}. Écran prévu en version ${version}.` : `Écran prévu en version ${version}.`)));
 }
 
 export function afficher(conteneur) {
@@ -41,7 +34,10 @@ export function afficher(conteneur) {
   const evaluations = vue.evaluations.filter((e) => e.competence).length;
   const stagesEnCours = stagesDates(vue.stages).filter((st) => statutStage(st, jour) === 'En cours');
   const notes = vue.notes.length;
-  const fiches = vue.fiches.filter((f) => f.intervention).length;
+  const aReviser = vue.notes.filter((n) => normaliser(n.statut || '') === normaliser('À réviser')).length;
+  const fiches = vue.fiches.filter((f) => f.intervention);
+  const avecFiche = new Set(fiches.map((f) => normaliser(f.intervention)));
+  const sansFiche = new Set(vue.lignes.filter((l) => l.nom && !avecFiche.has(normaliser(l.nom))).map((l) => normaliser(l.nom))).size;
 
   remplacer(conteneur,
     h('h1', {}, 'Suivi'),
@@ -61,9 +57,12 @@ export function afficher(conteneur) {
         vue.stages.length
           ? `${pluriel(vue.stages.length, 'stage')}${stagesEnCours.length ? ` · en cours : ${nomStage(stagesEnCours[stagesEnCours.length - 1])}` : ''}`
           : 'Aucun stage pour l’instant.'),
-      tuileBientot('Notes', 'Ce que tu as appris, les questions à approfondir, les points à réviser.', '1.3',
-        notes ? pluriel(notes, 'note') : null),
-      tuileBientot('Fiches d’interventions', 'Ta bibliothèque de fiches techniques, une par intervention.', '1.3',
-        fiches ? pluriel(fiches, 'fiche') : null)));
+      tuile('#/notes', 'Notes',
+        'Ce que tu as appris, les questions à approfondir, les points à réviser.',
+        notes ? `${pluriel(notes, 'note')}${aReviser ? ` · ${nombre(aReviser)} à réviser` : ''}` : 'Aucune note pour l’instant.'),
+      tuile('#/fiches', 'Fiches d’interventions',
+        'Ta bibliothèque de fiches techniques, une par intervention, en 14 rubriques.',
+        [fiches.length ? pluriel(fiches.length, 'fiche') : 'Aucune fiche pour l’instant',
+          sansFiche ? `${pluriel(sansFiche, 'intervention faite', 'interventions faites')} sans fiche` : null].filter(Boolean).join(' · '))));
   return {};
 }

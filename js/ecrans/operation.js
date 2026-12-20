@@ -11,13 +11,15 @@ import {
 import { specialiteDe } from '../calculs/calculs.js';
 import { stagesDates, stageDe, nomStage, HORS_STAGE } from '../calculs/stages.js';
 import { aujourdhui, ajouterJours, versFr } from '../calculs/dates.js';
-import { h, remplacer, idUnique, annoncer } from '../ui/dom.js';
+import { h, remplacer, idUnique, annoncer, pluriel } from '../ui/dom.js';
 import {
   champRecherche, boutonsNiveaux, segment, menuListe, confirmer, toast, message,
 } from '../ui/composants.js';
 import {
   valeursListe, vueActuelle, interventionsRecentes, gestesRecents, ajouterDansListe, titre,
 } from './commun.js';
+import { ficheDe, rubriquesRemplies } from '../donnees/carnets.js';
+import { lienFiche } from './fiches.js';
 
 function interventionVide() {
   return { id: null, nom: null, niveau: null, diagnostic: null, difficultes: null, resultat: null, gestes: [] };
@@ -276,7 +278,24 @@ export function afficher(conteneur, { params }) {
             h('p', { class: 'rappel' }, RAPPEL_CONFIDENTIALITE)))),
       h('details', { class: 'repli', open: itv.gestes.length > 0 },
         h('summary', {}, 'Gestes techniques', resumeGestes),
-        h('div', { class: 'repli-contenu' }, zoneGestes)));
+        h('div', { class: 'repli-contenu' }, zoneGestes)),
+      enModification && itv.id ? carnetIntervention(itv) : null);
+  }
+
+  /** Fiche et notes d'une intervention déjà enregistrée : liens vers ces écrans. */
+  function carnetIntervention(itv) {
+    const vue = vueActuelle();
+    const fiche = itv.nom ? ficheDe(itv.nom, vue.fiches) : null;
+    const notes = vue.notes.filter((n) => n.interventionId === itv.id).length;
+    return h('div', { class: 'carnet-intervention' },
+      h('span', { class: 'etiquette' }, 'Fiche et notes'),
+      h('div', { class: 'liens-carnet' },
+        fiche
+          ? h('a', { class: 'bouton-lien', href: lienFiche(itv.nom, vue.fiches, id) },
+            `Fiche ${formaterNumero('FIC', fiche.numero)} (${rubriquesRemplies(fiche)}/14)`)
+          : itv.nom ? h('a', { class: 'bouton-lien', href: lienFiche(itv.nom, vue.fiches, id) }, '＋ Créer la fiche') : null,
+        notes ? h('a', { class: 'bouton-lien', href: `#/notes?${new URLSearchParams({ intervention: itv.id })}` }, pluriel(notes, 'note')) : null,
+        h('a', { class: 'bouton-lien', href: `#/note?${new URLSearchParams({ intervention: itv.id })}` }, '＋ Ajouter une note')));
   }
 
   function blocGeste(itv, g, j, rerendre) {

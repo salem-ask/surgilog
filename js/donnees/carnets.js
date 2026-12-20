@@ -1,10 +1,10 @@
-// Saisie des évaluations de compétences et des stages : vérification puis préparation
-// des enregistrements à écrire (avec leurs numéros EVA / STG, jamais réutilisés).
-// Fonctions pures, testées avec node --test.
+// Saisie des carnets (évaluations de compétences, stages, notes, fiches d'interventions) :
+// vérification puis préparation des enregistrements à écrire (avec leurs numéros EVA, STG, NOT, FIC,
+// jamais réutilisés). Fonctions pures, testées avec node --test.
 
-import { NIVEAUX_COMPETENCE, NIVEAU_COMPETENCE_VALIDE, NUMEROS, formaterNumero } from './modele.js';
+import { NIVEAUX_COMPETENCE, NIVEAU_COMPETENCE_VALIDE, NUMEROS, RUBRIQUES_FICHE, formaterNumero } from './modele.js';
 import { nouvelEnregistrement, memeContenu } from './enregistrements.js';
-import { nettoyer } from '../calculs/texte.js';
+import { nettoyer, normaliser } from '../calculs/texte.js';
 import { estDateIso, versFr } from '../calculs/dates.js';
 import { datesStage, nomStage } from '../calculs/stages.js';
 import { horodatage } from '../outils/uuid.js';
@@ -174,6 +174,130 @@ export function brouillonDepuisStage(id, etat) {
   if (!s) return null;
   const champs = ['etablissement', 'service', 'specialite', 'encadreur', 'debut', 'fin', 'objectifs', 'bilan'];
   return { id: s.id, numero: s.numero, ...Object.fromEntries(champs.map((c) => [c, s[c] ?? null])) };
+}
+
+// ---------------------------------------------------------------- notes
+
+const CHAMPS_TEXTE_NOTE = [
+  ['appris', 'Ce que j’ai appris'],
+  ['questions', 'Questions à approfondir'],
+  ['aReviser', 'Points à réviser'],
+  ['references', 'Références bibliographiques'],
+];
+
+export function normaliserNote(b) {
+  return {
+    id: b.id || null,
+    date: nettoyer(b.date),
+    sujet: nettoyer(b.sujet),
+    specialite: nettoyer(b.specialite),
+    interventionId: b.interventionId || null,
+    // Lien du classeur qui ne correspond à aucune intervention : gardé tant qu'on n'en choisit pas une.
+    lienTexte: b.interventionId ? null : nettoyer(b.lienTexte),
+    appris: nettoyer(b.appris),
+    questions: nettoyer(b.questions),
+    aReviser: nettoyer(b.aReviser),
+    references: nettoyer(b.references),
+    statut: nettoyer(b.statut),
+  };
+}
+
+/** Vérifie une note normalisée. Obligatoires : la date et le sujet. */
+export function verifierNote(b, etat, jour) {
+  const erreurs = [];
+  const avertissements = [];
+  if (!b.sujet) erreurs.push('Écris le sujet de la note.');
+  if (!b.date) erreurs.push('La date est obligatoire.');
+  else if (!estDateIso(b.date)) erreurs.push("La date n'est pas valide.");
+  texteTropLong('Sujet', b.sujet, erreurs);
+  for (const [champ, nom] of CHAMPS_TEXTE_NOTE) texteTropLong(nom, b[champ], erreurs);
+  if (!b.id) {
+    const plein = capaciteAtteinte('NOT', etat.compteurs);
+    if (plein) erreurs.push(plein);
+  }
+  if (erreurs.length) return { erreurs, avertissements };
+  if (b.date > jour) avertissements.push(`La date (${versFr(b.date)}) est dans le futur.`);
+  return { erreurs, avertissements };
+}
+
+/** Prépare la note à écrire : { notes: [..], compteurs, note }. */
+export function preparerNote(b, etat, maintenant = horodatage()) {
+  const champs = {
+    date: b.date, sujet: b.sujet, specialite: b.specialite, interventionId: b.interventionId, lienTexte: b.lienTexte,
+    appris: b.appris, questions: b.questions, aReviser: b.aReviser, references: b.references, statut: b.statut,
+  };
+  const { enregistrement, compteurs, change } = preparer('notes', 'NOT', champs, b.id, etat, maintenant);
+  return { notes: change ? [enregistrement] : [], compteurs, note: enregistrement };
+}
+
+/** Brouillon de formulaire à partir d'une note existante. */
+export function brouillonDepuisNote(id, etat) {
+  const n = valeurs(etat.notes).find((x) => x.id === id && actif(x));
+  if (!n) return null;
+  const champs = ['date', 'sujet', 'specialite', 'interventionId', 'lienTexte', 'appris', 'questions', 'aReviser', 'references', 'statut'];
+  return { id: n.id, numero: n.numero, ...Object.fromEntries(champs.map((c) => [c, n[c] ?? null])) };
+}
+
+// ---------------------------------------------------------------- fiches d'interventions
+
+/** Fiche (active) d'une intervention, en ignorant accents et majuscules ; la plus ancienne s'il y en a plusieurs. */
+export function ficheDe(intervention, fiches, sauf = null) {
+  if (!intervention) return null;
+  const cle = normaliser(intervention);
+  return valeurs(fiches)
+    .filter((f) => actif(f) && f.id !== sauf && f.intervention && normaliser(f.intervention) === cle)
+    .sort((a, b) => (a.numero || 0) - (b.numero || 0))[0] || null;
+}
+
+/** Nombre de rubriques remplies (sur 14). */
+export function rubriquesRemplies(fiche) {
+  return Array.isArray(fiche?.rubriques) ? fiche.rubriques.filter((r) => nettoyer(r)).length : 0;
+}
+
+export function normaliserFiche(b) {
+  const rubriques = RUBRIQUES_FICHE.map((_, i) => nettoyer(Array.isArray(b.rubriques) ? b.rubriques[i] : null));
+  return { id: b.id || null, intervention: nettoyer(b.intervention), rubriques };
+}
+
+/**
+ * Vérifie une fiche normalisée. Une seule fiche par intervention (le classeur signale les doublons) :
+ * une fiche déjà en double dans le classeur reste modifiable tant qu'on ne change pas son intervention.
+ */
+export function verifierFiche(b, etat) {
+  const erreurs = [];
+  const avertissements = [];
+  if (!b.intervention) erreurs.push('Choisis l’intervention décrite par cette fiche.');
+  else {
+    const ancienne = b.id ? valeurs(etat.fiches).find((f) => f.id === b.id) : null;
+    const memeIntervention = ancienne && normaliser(ancienne.intervention || '') === normaliser(b.intervention);
+    const autre = ficheDe(b.intervention, etat.fiches, b.id);
+    if (autre && !memeIntervention) {
+      erreurs.push(`Une fiche existe déjà pour « ${b.intervention} » (${formaterNumero('FIC', autre.numero)}) : modifie-la plutôt.`);
+    }
+  }
+  b.rubriques.forEach((r, i) => texteTropLong(RUBRIQUES_FICHE[i], r, erreurs));
+  if (!b.id) {
+    const plein = capaciteAtteinte('FIC', etat.compteurs);
+    if (plein) erreurs.push(plein);
+  }
+  if (erreurs.length) return { erreurs, avertissements };
+  if (!b.rubriques.some(Boolean)) avertissements.push('Aucune rubrique n’est remplie : la fiche sera vide.');
+  return { erreurs, avertissements };
+}
+
+/** Prépare la fiche à écrire : { fiches: [..], compteurs, fiche }. */
+export function preparerFiche(b, etat, maintenant = horodatage()) {
+  const champs = { intervention: b.intervention, rubriques: [...b.rubriques] };
+  const { enregistrement, compteurs, change } = preparer('fiches', 'FIC', champs, b.id, etat, maintenant);
+  return { fiches: change ? [enregistrement] : [], compteurs, fiche: enregistrement };
+}
+
+/** Brouillon de formulaire à partir d'une fiche existante. */
+export function brouillonDepuisFiche(id, etat) {
+  const f = valeurs(etat.fiches).find((x) => x.id === id && actif(x));
+  if (!f) return null;
+  const rubriques = RUBRIQUES_FICHE.map((_, i) => (Array.isArray(f.rubriques) ? f.rubriques[i] ?? null : null));
+  return { id: f.id, numero: f.numero, intervention: f.intervention ?? null, rubriques };
 }
 
 /** Numéro lisible d'un enregistrement déjà numéroté (« EVA-00012 »). */

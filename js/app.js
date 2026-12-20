@@ -16,6 +16,8 @@ import * as inventaire from './ecrans/inventaire.js';
 import { ecranCompetences, ecranCompetence } from './ecrans/competences.js';
 import * as evaluation from './ecrans/evaluation.js';
 import { ecranStages, ecranStage } from './ecrans/stages.js';
+import { ecranNotes, ecranNote } from './ecrans/notes.js';
+import { ecranFiches, ecranFiche } from './ecrans/fiches.js';
 import { preparerInstallation } from './installation.js';
 
 /** Écrans de l'application : motif de l'adresse (#/…), module, entrée de menu active. */
@@ -35,6 +37,12 @@ const ROUTES = [
   { motif: /^\/stages$/, ecran: ecranStages, nav: 'suivi' },
   { motif: /^\/stage$/, ecran: ecranStage, nav: 'suivi' },
   { motif: /^\/stage\/([\w-]+)$/, ecran: ecranStage, nav: 'suivi' },
+  { motif: /^\/notes$/, ecran: ecranNotes, nav: 'suivi' },
+  { motif: /^\/note$/, ecran: ecranNote, nav: 'suivi' },
+  { motif: /^\/note\/([\w-]+)$/, ecran: ecranNote, nav: 'suivi' },
+  { motif: /^\/fiches$/, ecran: ecranFiches, nav: 'suivi' },
+  { motif: /^\/fiche$/, ecran: ecranFiche, nav: 'suivi' },
+  { motif: /^\/fiche\/([\w-]+)$/, ecran: ecranFiche, nav: 'suivi' },
   { motif: /^\/reglages$/, ecran: reglages, nav: 'reglages' },
   { motif: /^\/reglages\/listes$/, ecran: ecranListes, nav: 'reglages' },
   { motif: /^\/reglages\/liste\/(\w+)$/, ecran: ecranListe, nav: 'reglages' },

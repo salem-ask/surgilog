@@ -1,8 +1,10 @@
 // Parcours principal sur téléphone (Pixel 7) et sur ordinateur : saisir une opération,
-// la retrouver dans le journal après rechargement, ouvrir chaque écran sans erreur.
+// la retrouver dans le journal après rechargement, ouvrir chaque écran sans erreur,
+// puis les carnets (évaluation, stage, fiche, note) et l'export CSV du journal.
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { sansPlaywright, lancerNavigateur, servir, ouvrirContexte, saisirOperation, largeurDepassee } from './aides.js';
 import { VERSION } from '../../js/version.js';
 
@@ -50,6 +52,10 @@ for (const appareil of ['telephone', 'ordinateur']) {
       ['#/evaluation', /Date de l’évaluation/],
       ['#/stages', /Nouveau stage/],
       ['#/stage', /Objectifs du stage/],
+      ['#/notes', /Nouvelle note/],
+      ['#/note', /Questions à approfondir/],
+      ['#/fiches', /Nouvelle fiche/],
+      ['#/fiche', /Étapes opératoires/],
       ['#/reglages', /Version de l’app/],
       ['#/reglages/listes', /Établissements/],
       ['#/reglages/sauvegarde', /Télécharger la sauvegarde/],
@@ -103,6 +109,43 @@ for (const appareil of ['telephone', 'ordinateur']) {
     await page.waitForURL(/#\/journal$/);
     await page.locator('.operation', { hasText: 'Stage STG-001' }).first().waitFor();
     assert.match(await page.getByLabel('Stage', { exact: true }).locator('option:checked').textContent(), /^STG-001/);
+
+    // Depuis l'intervention : sa fiche (FIC-001), puis une note (NOT-00001), et retour à l'opération.
+    await page.locator('a.operation', { has: page.locator('.operation-titre', { hasText: 'Appendicectomie' }) }).first().click();
+    await page.waitForURL(/#\/operation\//);
+    const adresseOperation = page.url();
+    await page.getByRole('link', { name: '＋ Créer la fiche' }).click();
+    await page.waitForURL(/#\/fiche\?intervention=Appendicectomie/);
+    await page.getByText('Spécialité :').first().waitFor();
+    await page.getByLabel('Définition', { exact: true }).fill('TEST définition');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Fiche enregistrée \(FIC-001\)/).waitFor();
+    await page.waitForURL(adresseOperation);
+    await page.getByRole('link', { name: 'Fiche FIC-001 (1/14)' }).waitFor();
+    await page.getByRole('link', { name: '＋ Ajouter une note' }).click();
+    await page.waitForURL(/#\/note\?intervention=/);
+    await page.getByText(/INT-000001 · .* · Appendicectomie/).first().waitFor();
+    await page.getByLabel('Sujet', { exact: true }).fill('TEST note de parcours');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Note enregistrée \(NOT-00001\)/).waitFor();
+    await page.waitForURL(adresseOperation);
+    await page.getByRole('link', { name: '1 note', exact: true }).click();
+    await page.waitForURL(/#\/notes\?intervention=/);
+    await page.locator('.ligne-lien', { hasText: 'TEST note de parcours' }).getByText('À réviser').waitFor();
+    assert.equal(await largeurDepassee(page), 0, 'les notes débordent sur le côté');
+
+    // Export CSV du journal : avertissement, puis fichier lisible par Excel (BOM, « ; »).
+    await page.goto(serveur.url + '#/journal');
+    await page.getByRole('button', { name: 'Exporter en CSV' }).click();
+    await page.getByRole('dialog').getByText(/données médicales anonymisées/).waitFor();
+    const [telechargement] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('dialog').getByRole('button', { name: 'Télécharger' }).click(),
+    ]);
+    assert.match(telechargement.suggestedFilename(), /^surgilog-journal-\d{4}-\d{2}-\d{2}\.csv$/);
+    const csv = readFileSync(await telechargement.path(), 'utf8');
+    assert.ok(csv.startsWith('\uFEFFN°;Date;Intervention;'), 'en-tête du CSV');
+    assert.match(csv, /\r\nINT-000001;\d{2}\/\d{2}\/\d{4};Appendicectomie;/);
 
     // Sur téléphone, la barre de navigation est en bas ; sur ordinateur, sur le côté.
     const nav = await page.locator('.navigation').boundingBox();

@@ -1,5 +1,6 @@
 // Journal : toutes les opérations par date, avec recherche et filtres.
 // Un appui sur une opération ouvre sa modification (et sa suppression, avec confirmation).
+// « Exporter en CSV » enregistre les interventions affichées (recherche et filtres appliqués).
 
 import { surChangement } from '../donnees/depot.js';
 import { NIVEAUX_PARTICIPATION, MOIS } from '../donnees/modele.js';
@@ -7,7 +8,11 @@ import { passeFiltres, pointsACorriger } from '../calculs/calculs.js';
 import { stagesDates, nomStage, datesStage, HORS_STAGE } from '../calculs/stages.js';
 import { aujourdhui, libelleMois, iso, finDeMois, versFr } from '../calculs/dates.js';
 import { comparerFr } from '../calculs/texte.js';
+import { csvJournal, nomFichierCsv } from '../calculs/csv.js';
+import { AVERTISSEMENT_SAUVEGARDE } from '../donnees/sauvegarde.js';
 import { h, remplacer, idUnique, pluriel } from '../ui/dom.js';
+import { dialogue, message, toast } from '../ui/composants.js';
+import { telecharger } from '../ui/fichiers.js';
 import { vueActuelle, operationsDepuisLignes, carteOperation, valeursListe, titre } from './commun.js';
 
 const PAR_PAGE = 40;
@@ -76,6 +81,29 @@ function descriptionFiltres(vue) {
     parties.push(st ? `stage ${nomStage(st)}` : 'stage supprimé');
   }
   return parties;
+}
+
+/**
+ * Télécharge les interventions affichées en CSV, après l'avertissement « données médicales »
+ * (le même que pour la sauvegarde). Ordre du classeur : la plus ancienne d'abord.
+ */
+async function exporterCsv(lignes, description) {
+  const nom = nomFichierCsv(aujourdhui());
+  const ok = await dialogue({
+    titre: 'Exporter en CSV',
+    contenu: [
+      h('p', {}, `${pluriel(lignes.length, 'intervention')}${description.length ? ` (${description.join(' · ')})` : ', tout le journal'}, à ouvrir dans Excel ou Google Sheets.`),
+      message('alerte', 'Données médicales', [AVERTISSEMENT_SAUVEGARDE]),
+      h('p', { class: 'aide' }, `Le fichier s’appelle ${nom}. Sur Android, il arrive dans « Téléchargements ».`),
+    ],
+    boutons: [
+      { libelle: 'Annuler', valeur: false },
+      { libelle: 'Télécharger', valeur: true, classe: 'bouton-principal' },
+    ],
+  });
+  if (ok !== true) return;
+  telecharger(nom, csvJournal([...lignes].reverse(), vueActuelle()), 'text/csv;charset=utf-8');
+  toast('Fichier CSV enregistré.');
 }
 
 export function afficher(conteneur, { requete } = {}) {
@@ -167,13 +195,19 @@ export function afficher(conteneur, { requete } = {}) {
       liste.append(h('li', {}, carteOperation(o, statuts)));
     }
     const description = n ? descriptionFiltres(vue) : [];
+    const pourCsv = filtres.recherche.trim() ? [`recherche « ${filtres.recherche.trim()} »`, ...description] : description;
     remplacer(zoneResultats,
       description.length ? h('div', { class: 'filtres-resume' },
         h('p', {}, h('strong', {}, 'Filtres : '), description.join(' · ')),
         h('button', { type: 'button', class: 'bouton-lien', onclick: effacerFiltres }, 'Effacer')) : null,
-      h('p', { class: 'discret' }, lignes.length
-        ? `${pluriel(lignes.length, 'intervention')} dans ${pluriel(ops.length, 'opération')}`
-        : 'Aucune intervention ne correspond à ta recherche.'),
+      h('div', { class: 'journal-compte' },
+        h('p', { class: 'discret' }, lignes.length
+          ? `${pluriel(lignes.length, 'intervention')} dans ${pluriel(ops.length, 'opération')}`
+          : 'Aucune intervention ne correspond à ta recherche.'),
+        lignes.length ? h('button', {
+          type: 'button', class: 'bouton-lien',
+          onclick: () => exporterCsv(lignes, pourCsv),
+        }, 'Exporter en CSV') : null),
       blocs,
       ops.length > visibles.length ? h('button', {
         type: 'button', class: 'bouton bouton-plein',

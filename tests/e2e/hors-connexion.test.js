@@ -1,5 +1,5 @@
 // Sans connexion : après un premier passage avec internet, l'app s'ouvre, enregistre,
-// exporte le classeur et affiche le rapport sans réseau. Elle remplit les conditions
+// exporte le classeur et le journal (CSV), ouvre les notes et les fiches et affiche le rapport sans réseau. Elle remplit les conditions
 // d'installation sur l'écran d'accueil (manifest, icônes, service worker).
 
 import { test, before, after } from 'node:test';
@@ -80,6 +80,19 @@ for (const appareil of ['telephone', 'ordinateur']) {
     assert.match(sauvegarde.suggestedFilename(), /^surgilog-sauvegarde-\d{4}-\d{2}-\d{2}\.json$/);
     await page.goto(serveur.url + '#/rapport');
     await page.locator('.rapport').getByText('Cholécystectomie').first().waitFor();
+
+    // Export CSV du journal, écrans Notes et Fiches.
+    await page.goto(serveur.url + '#/journal');
+    await page.getByRole('button', { name: 'Exporter en CSV' }).click();
+    const [csv] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('dialog').getByRole('button', { name: 'Télécharger' }).click(),
+    ]);
+    assert.match(csv.suggestedFilename(), /^surgilog-journal-\d{4}-\d{2}-\d{2}\.csv$/);
+    await page.goto(serveur.url + '#/notes');
+    await page.getByRole('link', { name: /Nouvelle note/ }).waitFor();
+    await page.goto(serveur.url + '#/fiche');
+    await page.getByText('Étapes opératoires').waitFor();
 
     await contexte.setOffline(false);
     assert.deepEqual(erreurs, []);
