@@ -505,6 +505,7 @@ details.repli > .repli-contenu { padding: 4px 14px 14px; }
 .operation-titre { font-weight: 600; color: var(--principal); }
 .operation-interventions { list-style: none; margin: 4px 0 0; padding: 0; }
 .operation-interventions li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.operation-traitement { flex-basis: 100%; font-size: 0.85rem; color: var(--gris); }
 
 .points { list-style: none; margin: 0; padding: 0; }
 .points li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
@@ -737,6 +738,17 @@ a.ligne-lien-titre { display: inline-flex; align-items: center; min-height: 44px
   .texte-extensible { field-sizing: content; min-height: 88px; max-height: 60vh; }
 }
 
+/* ------------------------------------------------------------ règles d'or (version 1.4) */
+/* Rappel sous le nom de l'intervention, écrit par la personne dans la fiche : rien à valider. */
+.regles-or {
+  margin: 8px 0 12px; padding: 10px 12px;
+  background: var(--jaune-fond); border-left: 4px solid var(--jaune); border-radius: 8px;
+}
+.regles-or-titre { margin: 0; font-weight: 700; color: var(--jaune); }
+.regles-or-texte { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.regles-or .bouton-lien { margin-top: 4px; }
+.carte-regles-or { border-left: 4px solid var(--jaune); }
+
 /* ------------------------------------------------------------ rapport PDF */
 .grille-periode { display: grid; grid-template-columns: 1fr; gap: 0 12px; }
 @media (min-width: 560px) { .grille-periode { grid-template-columns: 1fr 1fr; } }
@@ -799,6 +811,21 @@ a.ligne-lien-titre { display: inline-flex; align-items: center; min-height: 44px
   .tableau-competences th, .tableau-competences td { padding-left: 4px; padding-right: 4px; }
 }
 
+/* Détail des interventions (version 1.4) : une intervention par bloc, seules les cases remplies. */
+.aide-case { margin: -6px 0 12px; padding-left: 30px; }
+.detail-interventions { list-style: none; margin: 0; padding: 0; }
+.detail-intervention { padding: 8px 0; border-bottom: 1px solid var(--bord); }
+.detail-titre { margin: 0; }
+.detail-titre .discret { white-space: nowrap; }
+.detail-intervention > .discret { margin: 2px 0 0; font-size: 0.85rem; }
+.detail-textes { display: grid; grid-template-columns: minmax(8em, 30%) 1fr; gap: 3px 10px; margin: 6px 0 0; font-size: 0.9rem; }
+.detail-textes dt { color: var(--gris); }
+.detail-textes dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+@media screen and (max-width: 560px) {
+  .detail-textes { grid-template-columns: 1fr; gap: 0; }
+  .detail-textes dd { margin-bottom: 6px; }
+}
+
 .visa { border: 2px solid var(--principal); border-radius: 8px; padding: 12px 14px; margin-top: 8px; }
 .visa h3 { margin: 0 0 8px; border: 0; }
 .visa-lignes p { margin: 0 0 14px; border-bottom: 1px dotted var(--bord-fort); padding-bottom: 4px; color: var(--gris); }
@@ -815,7 +842,8 @@ a.ligne-lien-titre { display: inline-flex; align-items: center; min-height: 44px
   .rapport-titre { font-size: 16pt; }
   .rapport-section h3, .visa h3 { font-size: 12pt; break-after: avoid; page-break-after: avoid; }
   /* Rien de coupé : une section tient sur une page quand c'est possible ; sinon les lignes ne sont pas coupées. */
-  .rapport-tete, .insecable, .visa, .graphique, tr { break-inside: avoid; page-break-inside: avoid; }
+  .rapport-tete, .insecable, .visa, .graphique, tr, .detail-intervention { break-inside: avoid; page-break-inside: avoid; }
+  .detail-textes { font-size: 9pt; }
   .tableau-defile { overflow: visible; }
   .tableau-rapport { font-size: 9pt; }
   .tableau-rapport thead { display: table-header-group; }

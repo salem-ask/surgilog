@@ -126,6 +126,21 @@ export function operationsDepuisLignes(lignes) {
   return res;
 }
 
+/** « Traitement peropératoire », « Traitement postopératoire » ou « Traitement per et postopératoire ». */
+export function texteTraitement(itv) {
+  const per = Boolean(itv && itv.traitementPer);
+  const post = Boolean(itv && itv.traitementPost);
+  if (per && post) return 'Traitement per et postopératoire';
+  if (per) return 'Traitement peropératoire';
+  if (post) return 'Traitement postopératoire';
+  return null;
+}
+
+function mentionTraitement(itv) {
+  const t = texteTraitement(itv);
+  return t ? h('span', { class: 'operation-traitement' }, t) : null;
+}
+
 /** Carte d'une opération (accueil, journal) : un lien vers sa modification. */
 export function carteOperation({ operation, lignes }, statuts = null) {
   const problemes = statuts ? lignes.map((l) => statuts.get(l.id)).filter((s) => s && s !== 'OK') : [];
@@ -138,7 +153,8 @@ export function carteOperation({ operation, lignes }, statuts = null) {
       h('span', {}, operation.urgence || '')),
     h('ul', { class: 'operation-interventions' }, lignes.map((l) => h('li', {},
       h('span', { class: 'operation-titre' }, l.nom || 'Intervention à compléter'),
-      badgeNiveau(l.niveau)))),
+      badgeNiveau(l.niveau),
+      mentionTraitement(l.intervention)))),
     lieuTexte ? h('div', { class: 'discret' }, lieuTexte) : null,
     problemes.length ? h('div', { class: 'puces' }, [...new Set(problemes)].map((p) => h('span', { class: 'badge badge-alerte' }, p))) : null);
 }

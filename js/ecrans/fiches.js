@@ -16,10 +16,14 @@ import { valeursListe, vueActuelle, interventionsRecentes, ajouterDansListe, tit
 const SANS_FICHE_MAX = 5;
 let recherche = '';
 
-/** Adresse de la fiche d'une intervention : la fiche existante, ou une nouvelle fiche préremplie. */
-export function lienFiche(nom, fiches, operationId = null) {
+/**
+ * Adresse de la fiche d'une intervention : la fiche existante, ou une nouvelle fiche préremplie.
+ * operationId : l'opération où revenir après l'enregistrement ; plus : autres paramètres (regles: '1'
+ * ouvre la fiche sur ses règles d'or).
+ */
+export function lienFiche(nom, fiches, operationId = null, plus = {}) {
   const f = ficheDe(nom, fiches);
-  const suite = operationId ? { operation: operationId } : {};
+  const suite = { ...(operationId ? { operation: operationId } : {}), ...plus };
   if (f) return Object.keys(suite).length ? `#/fiche/${f.id}?${new URLSearchParams(suite)}` : `#/fiche/${f.id}`;
   return `#/fiche?${new URLSearchParams({ intervention: nom, ...suite })}`;
 }
@@ -46,7 +50,7 @@ function ligneFiche(f, fois) {
       h('span', { class: 'ligne-lien-titre' }, f.intervention || 'Intervention à compléter'),
       h('span', { class: remplies === RUBRIQUES_FICHE.length ? 'badge badge-succes' : remplies ? 'badge' : 'badge badge-alerte' },
         `${nombre(remplies)}/${RUBRIQUES_FICHE.length}`)),
-    h('div', { class: 'discret' }, [formaterNumero('FIC', f.numero), faite(fois)].join(' · ')),
+    h('div', { class: 'discret' }, [formaterNumero('FIC', f.numero), faite(fois), f.reglesOr ? '★ règles d’or' : null].filter(Boolean).join(' · ')),
     f.rubriques?.[0] ? h('p', { class: 'apercu' }, f.rubriques[0]) : null));
 }
 
@@ -96,7 +100,7 @@ export const ecranFiches = {
         return;
       }
       const gardees = fiches.filter((f) => !recherche.trim() || correspond(
-        [f.intervention, specialiteDe(f.intervention, vue.index), formaterNumero('FIC', f.numero), ...(f.rubriques || [])].filter(Boolean).join(' '), recherche));
+        [f.intervention, specialiteDe(f.intervention, vue.index), formaterNumero('FIC', f.numero), f.reglesOr, ...(f.rubriques || [])].filter(Boolean).join(' '), recherche));
       // Groupes par spécialité, dans l'ordre de la liste des spécialités ; « Non classée » à la fin.
       const ordre = valeursListe('specialites');
       const groupes = new Map();
@@ -140,12 +144,16 @@ export const ecranFiche = {
     const vue = vueActuelle();
     const depuis = (requete && requete.get('intervention')) || null;
     const operationId = (requete && requete.get('operation')) || null;
+    const versRegles = (requete && requete.get('regles')) === '1';
     // Une fiche existe déjà pour cette intervention : on l'ouvre au lieu d'en commencer une autre.
     if (!id && depuis) {
       const existante = ficheDe(depuis, etat.fiches);
       if (existante) {
         id = existante.id;
-        history.replaceState(null, '', `#/fiche/${id}${operationId ? `?${new URLSearchParams({ operation: operationId })}` : ''}`);
+        const suite = new URLSearchParams(requete);
+        suite.delete('intervention');
+        const reste = suite.toString();
+        history.replaceState(null, '', `#/fiche/${id}${reste ? `?${reste}` : ''}`);
       }
     }
     const enModification = Boolean(id);
@@ -161,7 +169,7 @@ export const ecranFiche = {
         return {};
       }
     } else {
-      brouillon = { id: null, intervention: depuis, rubriques: RUBRIQUES_FICHE.map(() => null) };
+      brouillon = { id: null, intervention: depuis, reglesOr: null, rubriques: RUBRIQUES_FICHE.map(() => null) };
     }
     // Où revenir : l'opération si la fiche a été ouverte depuis une de ses interventions, sinon la liste.
     const retour = operationId && vue.operations.has(operationId) ? `#/operation/${operationId}` : '#/fiches';
@@ -187,6 +195,20 @@ export const ecranFiche = {
       surChoix: (v) => { brouillon.intervention = v; changement(); },
       surAjout: (texte) => ajouterDansListe('interventions', texte),
     });
+
+    const idRegles = idUnique('regles');
+    const regles = h('textarea', {
+      id: idRegles, rows: 3, class: 'texte-extensible',
+      oninput: () => { brouillon.reglesOr = regles.value; changement(); },
+    });
+    regles.value = brouillon.reglesOr || '';
+    const carteRegles = h('section', { class: 'carte carte-regles-or', 'aria-label': 'Règles d’or' },
+      h('div', { class: 'champ' },
+        h('label', { for: idRegles, class: 'regles-or-titre' }, '★ Règles d’or', h('span', { class: 'facultatif' }, ' (facultatif)')),
+        h('p', { class: 'aide' }, 'Ce que tu veux te rappeler à chaque fois que tu fais cette intervention, écrit comme tu veux. '
+          + 'Elles s’affichent quand tu choisis cette intervention dans une opération.'),
+        regles,
+        h('p', { class: 'rappel' }, RAPPEL_CONFIDENTIALITE)));
 
     const zones = RUBRIQUES_FICHE.map((rubrique, i) => {
       const idTexte = idUnique('rubrique');
@@ -255,12 +277,22 @@ export const ecranFiche = {
         brouillon.numero ? h('span', { class: 'facultatif' }, ` · ${formaterNumero('FIC', brouillon.numero)}`) : null),
       zoneMessages,
       h('section', { class: 'carte', 'aria-label': 'L’intervention' }, intervention.element, progression),
+      carteRegles,
       h('section', { class: 'carte', 'aria-label': 'Les 14 rubriques' }, zones),
       enModification ? h('div', { class: 'boutons' },
         h('button', { type: 'button', class: 'bouton bouton-danger', onclick: supprimer }, 'Supprimer cette fiche')) : null,
       h('div', { class: 'barre-actions' },
         h('button', { type: 'button', class: 'bouton', onclick: annuler }, 'Annuler'),
         boutonEnregistrer));
+
+    // Ouverte depuis « Ajouter une règle d'or » : on va droit à la case (après le routeur, qui
+    // place d'abord le focus sur le contenu de l'écran).
+    if (versRegles) {
+      setTimeout(() => {
+        carteRegles.scrollIntoView({ block: 'start' });
+        regles.focus({ preventScroll: true });
+      }, 0);
+    }
 
     return {
       nonEnregistre: () => modifie,

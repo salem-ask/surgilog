@@ -10,7 +10,9 @@ import { estDateIso } from '../calculs/dates.js';
 import { horodatage } from '../outils/uuid.js';
 
 export const FORMAT_SAUVEGARDE = 'surgilog-sauvegarde';
-export const VERSION_FORMAT = 1;
+// Version 2 (app 1.4) : traitements per et postopératoires, règles d'or des fiches.
+// Une sauvegarde de version 1 se relit telle quelle (ces champs sont alors vides).
+export const VERSION_FORMAT = 2;
 
 /** Taille maximale acceptée pour un fichier de sauvegarde (le carnet complet pèse quelques Mo). */
 export const TAILLE_MAX_SAUVEGARDE = 50 * 1024 * 1024;

@@ -2,7 +2,7 @@
 // des enregistrements à écrire (opération, interventions, gestes, compteurs).
 // Fonctions pures, testées avec node --test.
 
-import { NIVEAUX_PARTICIPATION } from './modele.js';
+import { NIVEAUX_PARTICIPATION, TEXTE_MAX } from './modele.js';
 import { nouvelEnregistrement, memeContenu } from './enregistrements.js';
 import { nettoyer } from '../calculs/texte.js';
 import { estDateIso, versFr } from '../calculs/dates.js';
@@ -15,6 +15,22 @@ function entier(v) {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(String(v).replace(',', '.'));
   return Number.isFinite(n) ? Math.round(n) : NaN;
+}
+
+/** Textes libres d'une intervention, avec leur nom dans les messages. */
+const TEXTES_INTERVENTION = [
+  ['diagnostic', 'diagnostic'],
+  ['difficultes', 'difficultés'],
+  ['resultat', 'résultat'],
+  ['traitementPer', 'traitement peropératoire'],
+  ['traitementPost', 'traitement postopératoire'],
+];
+
+/** Une case du classeur ne peut pas contenir plus de 32 767 caractères. */
+function verifierLongueur(erreurs, texte, nom) {
+  if (texte && texte.length > TEXTE_MAX) {
+    erreurs.push(`${nom} : texte trop long (${texte.length} caractères, ${TEXTE_MAX} au plus).`);
+  }
 }
 
 /** Normalise le brouillon du formulaire : textes nettoyés, nombres convertis. */
@@ -36,6 +52,8 @@ export function normaliserBrouillon(b) {
       diagnostic: nettoyer(i.diagnostic),
       difficultes: nettoyer(i.difficultes),
       resultat: nettoyer(i.resultat),
+      traitementPer: nettoyer(i.traitementPer),
+      traitementPost: nettoyer(i.traitementPost),
       gestes: (i.gestes || []).map((g) => ({
         id: g.id || null,
         geste: nettoyer(g.geste),
@@ -68,6 +86,7 @@ export function verifierBrouillon(b, vue, jour) {
     if (!itv.nom) erreurs.push(`${qui}choisis l'intervention.`);
     if (!itv.niveau) erreurs.push(`${qui}choisis le niveau de participation.`);
     else if (!NIVEAUX_PARTICIPATION.includes(itv.niveau)) erreurs.push(`${qui}niveau inconnu.`);
+    for (const [champ, nom] of TEXTES_INTERVENTION) verifierLongueur(erreurs, itv[champ], `${qui}${nom}`);
     itv.gestes.forEach((g, j) => {
       const quoi = `${qui}geste ${j + 1} : `;
       if (!g.geste) erreurs.push(`${quoi}choisis le geste ou retire la ligne.`);
@@ -75,6 +94,7 @@ export function verifierBrouillon(b, vue, jour) {
       if (Number.isNaN(g.repetitions) || (g.repetitions !== null && (g.repetitions < 1 || g.repetitions > 999))) {
         erreurs.push(`${quoi}le nombre de répétitions doit être entre 1 et 999.`);
       }
+      verifierLongueur(erreurs, g.commentaires, `${quoi}commentaires`);
     });
   });
   if (erreurs.length) return { erreurs, avertissements };
@@ -139,6 +159,7 @@ export function preparerEnregistrement(brouillon, etat, maintenant = horodatage(
     const champs = {
       operationId: operation.id, ordre, nom: itvB.nom, niveau: itvB.niveau,
       diagnostic: itvB.diagnostic, difficultes: itvB.difficultes, resultat: itvB.resultat,
+      traitementPer: itvB.traitementPer, traitementPost: itvB.traitementPost,
     };
     let itv;
     if (ancienne) {
@@ -221,6 +242,7 @@ export function brouillonDepuisOperation(operationId, etat) {
     interventions: itvs.map((i) => ({
       id: i.id, numero: i.numero, nom: i.nom, niveau: i.niveau, diagnostic: i.diagnostic,
       difficultes: i.difficultes, resultat: i.resultat,
+      traitementPer: i.traitementPer ?? null, traitementPost: i.traitementPost ?? null,
       gestes: gestes
         .filter((g) => g.interventionId === i.id)
         .sort((a, b) => a.ordre - b.ordre || a.numero - b.numero)

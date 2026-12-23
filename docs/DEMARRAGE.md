@@ -154,6 +154,7 @@ Les colonnes de chaque onglet :
   - une case « Visa de l'encadreur ».
 - **Sans bibliothèque :** une page d'impression avec du CSS `@media print`, puis « Imprimer → Enregistrer en PDF », qui marche sur Android comme sur ordinateur. Les sauts de page doivent être propres : rien de coupé.
 - **Jamais de donnée patient** dans le rapport.
+  - *Modifié par l'utilisateur le 23/12/2026 (version 1.4) :* les textes des interventions (diagnostic, difficultés, résultat, traitements) sont anonymes et peuvent figurer dans une partie « Détail des interventions », incluse d'office et retirable par une case à cocher. Toujours exclus : nom et numéro de patient, commentaires, contenu des notes et des fiches, règles d'or, objectifs et bilans de stage.
 
 ## Méthode de travail
 

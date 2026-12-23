@@ -54,7 +54,7 @@ js/
   installation.js  service worker, bandeau « Nouvelle version disponible », bouton « Installer »
 outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
 outils/icones.js  refait les PNG à partir des SVG (Chromium de Playwright) : node outils/icones.js
-tests/unit/     node --test (calculs, saisie, carnets (évaluations, stages), notes-fiches (+ CSV), suivi, import/export, sauvegarde, rapport, pwa)
+tests/unit/     node --test (calculs, saisie, carnets (évaluations, stages), notes-fiches (+ CSV), traitements-regles (version 1.4), suivi, import/export, sauvegarde, rapport, pwa)
 tests/e2e/      Playwright, lancé lui aussi avec node --test (aides.js, parcours, hors-connexion, mise-a-jour)
 tests/outils/serveur.js  petit serveur de fichiers (option racine et préfixe /surgilog/)
 ```
@@ -68,7 +68,8 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 
 - Chaque enregistrement : `id` (UUID), `creeLe`, `modifieLe`, `supprimeLe` (null ou date).
 - Opération : date, établissement, service, encadreur, urgence, type, anesthésie, durée (une fois par opération).
-- Intervention : `numero` (INT), `operationId`, `ordre` (0 = 1re ligne de l'opération), nom, niveau, diagnostic, difficultés, résultat. La spécialité n'est pas stockée : elle est déduite de la liste.
+- Intervention : `numero` (INT), `operationId`, `ordre` (0 = 1re ligne de l'opération), nom, niveau, diagnostic, difficultés, résultat, `traitementPer`, `traitementPost` (version 1.4, facultatifs). La spécialité n'est pas stockée : elle est déduite de la liste.
+- Fiche : intervention, 14 rubriques, `reglesOr` (version 1.4, texte libre facultatif).
 - Geste : `numero` (GES), `interventionId` (null si orphelin), `lienTexte` (étiquette d'origine du classeur pour un geste orphelin), geste, niveau, répétitions (vide = 1), maîtrise, encadreur, commentaires.
 - Les valeurs (établissement, niveau…) sont stockées en texte, comme dans le classeur.
 - Les niveaux de participation et de compétence sont fixes (`modele.js`) : les formules du classeur dépendent de leur ordre.
@@ -92,7 +93,7 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Fichier `surgilog-sauvegarde-AAAA-MM-JJ.json` : `{ format: 'surgilog-sauvegarde', versionFormat, versionApp, versionBase, creeLe, avertissement, donnees }`, `donnees` = jeu de données complet, supprimés compris.
 - `lireSauvegarde` vérifie tout avant de restaurer : une seule erreur et rien n'est écrit. Seuls les champs prévus (`CHAMPS`) sont repris. Un fichier venant d'une version plus récente (format ou base) est refusé.
 - Restaurer = `remplacerTout` (une transaction). Les compteurs ne reculent jamais (`compteursMax`). Avant de remplacer un carnet non vide, l'app propose de télécharger les données actuelles.
-- Si la forme du fichier change : augmenter `VERSION_FORMAT` et savoir relire les anciennes versions.
+- Si la forme du fichier change : augmenter `VERSION_FORMAT` et savoir relire les anciennes versions. Version 2 (app 1.4) : traitements et règles d'or ; une sauvegarde de version 1 se relit (cases vides), une app plus ancienne refuse une sauvegarde de version 2 au lieu de perdre ces champs.
 
 ### Import du classeur (`#/reglages/classeur`)
 
@@ -100,6 +101,7 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Erreurs bloquantes (rien n'est écrit) : pas un zip, pas d'onglet Registre, en-tête différent, même numéro deux fois. Le reste = avertissements (« À vérifier »), la ligne est quand même importée.
 - Regroupement : une ligne dont la colonne O (« Même opération que ») pointe vers une autre rejoint son opération ; les champs d'opération viennent de la 1re ligne. Lien illisible ou introuvable = opération à part ; boucle coupée au plus petit numéro. Étiquette de lien = `INT-000006 · 08/12/2026 · nom` (les 10 premiers caractères suffisent).
 - Geste sans intervention trouvée : gardé avec `lienTexte`, à rattacher dans « Points à corriger ».
+- Colonnes ajoutées en version 1.4 (`ajoutee: true` dans `format.js`), placées après les colonnes calculées pour ne rien décaler : U et V du registre (traitements), S des fiches (règles d'or). Un classeur d'avant 1.4 (en-tête vide) s'importe avec un avertissement ; le champ est noté dans `champsAbsents` et « Fusionner » garde alors ce que l'app avait (`preparerFusion(…, { champsAbsents })`). Un autre en-tête à cette place = avertissement, colonne non lue. `export-google-test.xlsx` reste à l'ancien format exprès (il teste ce cas).
 - Fusionner (`fusion.js`) : même numéro = la version du classeur remplace celle de l'app (l'`id` est gardé) ; nouveaux numéros ajoutés ; rien n'est supprimé (une opération vidée par la fusion est supprimée en douceur). Listes : valeurs manquantes ajoutées. Remplacer tout = le carnet devient le classeur (le nom de l'interne est gardé).
 - Avant d'écrire dans un carnet non vide, `confirmerRemplacement` (écran sauvegarde) propose de télécharger une copie.
 
@@ -141,16 +143,22 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Numéros NOT (5000 au plus) et FIC (500 au plus) : capacité vérifiée avant un nouveau numéro ; textes de plus de 32 767 caractères refusés.
 - Export CSV (`js/calculs/csv.js`, bouton « Exporter en CSV » du journal) : les interventions affichées (recherche et filtres appliqués), de la plus ancienne à la plus récente, après le même avertissement « données médicales » que la sauvegarde. Fichier `surgilog-journal-AAAA-MM-JJ.csv` : UTF-8 avec BOM, séparateur « ; », CRLF, dates jj/mm/aaaa. Colonnes du registre + spécialité, stage, année de formation, gestes ; durée seulement sur la 1re intervention de l'opération, les suivantes ont « Même opération que ». Un texte qui commence par = + - @ est précédé d'une apostrophe (sinon Excel le lirait comme une formule).
 
+### Traitements et règles d'or (version 1.4)
+
+- Traitement particulier : dans le formulaire d'une intervention, bloc replié « Traitement particulier (facultatif) » (ouvert s'il est rempli) entre « Difficultés et résultat » et « Gestes techniques » : « Traitement peropératoire » et « Traitement postopératoire » + rappel. Rien d'obligatoire. Journal : mention « Traitement per et postopératoire » (`texteTraitement`, `commun.js`) ; recherche du journal et export CSV (deux colonnes après « Résultat et observations ») les reprennent.
+- Règles d'or (nom choisi par l'utilisateur) : texte libre de la fiche de l'intervention, écrit comme la personne veut ; **jamais obligatoire, rien à cocher ni à valider**. Carte « ★ Règles d'or (facultatif) » en haut de la fiche. Une fiche qui n'a que des règles d'or n'est pas « vide ».
+- Affichage : quand l'intervention est choisie dans une opération, encadré jaune « ★ Règles d'or » sous son nom (`reglesOrDe`, `carnets.js` ; zone `aria-live`), simple rappel. En modification : lien « Modifier les règles d'or ». Dans « Fiche et notes » : « ＋ Ajouter une règle d'or » si la fiche n'en a pas. Ces liens ouvrent la fiche avec `regles=1` (la case reçoit le focus) puis ramènent à l'opération.
+
 ### Rapport PDF (`#/rapport`)
 
 - Pas de bibliothèque PDF : l'écran affiche le rapport en HTML, le bouton appelle `window.print()` et la personne choisit « Enregistrer au format PDF ». `document.title` (« SURGILOG – Bilan … ») sert de nom de fichier proposé.
 - Période : toute la formation, année civile, mois, trimestre, année de formation ou dates libres. Le choix est gardé dans l'adresse (`#/rapport?periode=mois&annee=2026&mois=12`) : `lireChoix` / `parametresChoix` (`js/calculs/rapport.js`). Dates incohérentes = message et bouton désactivé.
-- Contenu (`contenuRapport`) : en-tête (interne, période, date d'édition), synthèse (avec évaluations, compétences validées, notes de la période, fiches), niveaux, mois par mois (année par année au-delà de 24 mois ; au-delà de 12 mois, le tableau ne garde que les mois actifs), spécialité, établissement, service, inventaire avec objectifs (les interventions à objectif non commencées y figurent), compétences évaluées pendant la période (compétence, date, niveau, évaluée par), stages qui touchent la période (interventions de la période dans chaque stage, hors stage à part), cadre « Visa de l'encadreur ». Sections numérotées dans l'ordre ; sans intervention, seules la synthèse, les compétences et les stages restent ; rien du tout = « Aucune intervention, évaluation ni note… ».
-- **Aucune donnée patient ni texte libre** (diagnostic, difficultés, résultat, commentaires, contenu des notes et des fiches, objectifs et bilan des stages) : des tests le vérifient (`rapport.test.js`, `suivi.test.js`). `stagesDeLaPeriode` ne recopie que les champs affichés.
+- Contenu (`contenuRapport`, `choix.detail`) : en-tête (interne, période, date d'édition), synthèse (avec évaluations, compétences validées, notes de la période, fiches), niveaux, mois par mois (année par année au-delà de 24 mois ; au-delà de 12 mois, le tableau ne garde que les mois actifs), spécialité, établissement, service, inventaire avec objectifs (les interventions à objectif non commencées y figurent), compétences évaluées pendant la période (compétence, date, niveau, évaluée par), stages qui touchent la période (interventions de la période dans chaque stage, hors stage à part), détail des interventions (si la case est cochée), cadre « Visa de l'encadreur ». Sections numérotées dans l'ordre ; sans intervention, seules la synthèse, les compétences et les stages restent ; rien du tout = « Aucune intervention, évaluation ni note… ».
+- **Textes libres (décision de l'utilisateur du 23/12/2026, version 1.4)** : les textes des interventions (diagnostic, difficultés, résultat, traitements) et leurs gestes (nom, répétitions) vont dans la section « Détail des interventions » (`detailInterventions`, de la plus ancienne à la plus récente, seules les cases remplies), avant le visa. Case « Inclure le détail des interventions » cochée d'office ; décochée = `detail=non` dans l'adresse, et le rapport redevient sans aucun texte libre (« Ce bilan ne contient aucune donnée patient »). **Jamais** : commentaires des gestes, contenu des notes et des fiches, règles d'or, commentaires des évaluations, objectifs et bilan des stages. Des tests le vérifient (`rapport.test.js`, `suivi.test.js`). `stagesDeLaPeriode` ne recopie que les champs affichés.
 - Graphiques en SVG construits avec `s()` (pas de bibliothèque, pas d'attribut `style`).
-- Impression (`css/app.css`) : `@page` A4 portrait ; tout ce qui a la classe `non-imprime`, l'en-tête et la barre du bas sont cachés ; `break-inside: avoid` sur `.rapport-tete` (titre + graphique), `.insecable` (synthèse, tableaux de 14 lignes au plus : `LIGNES_INSECABLES`), le visa et les lignes ; l'en-tête des tableaux se répète sur chaque page.
+- Impression (`css/app.css`) : `@page` A4 portrait ; tout ce qui a la classe `non-imprime`, l'en-tête et la barre du bas sont cachés ; `break-inside: avoid` sur `.rapport-tete` (titre + graphique), `.insecable` (synthèse, tableaux de 14 lignes au plus : `LIGNES_INSECABLES`), le visa, les lignes et chaque intervention du détail (`.detail-intervention`) ; l'en-tête des tableaux se répète sur chaque page.
 - Sur téléphone, l'inventaire cache la colonne Spécialité et la petite barre (le PDF les garde).
-- Tests : `tests/unit/rapport.test.js` (calculs) ; rendu vérifié avec Playwright `page.pdf()` (3 pages A4 avec les données TEST).
+- Tests : `tests/unit/rapport.test.js` (calculs) ; rendu vérifié avec Playwright `page.pdf()` (5 pages A4 avec les données TEST et le détail, 4 sans). Pour un `page.pdf()` après une capture d'écran, remettre `emulateMedia({ media: 'print' })`.
 
 ### Installation, sans connexion, mises à jour
 
@@ -164,7 +172,7 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 ### Tests d'écran (`npm run test:ecrans`)
 
 - Chromium de Playwright, téléphone Pixel 7 et ordinateur 1280 × 800, app servie sous `/surgilog/` comme GitHub Pages. Le navigateur passe par un proxy fermé (seul localhost répond) ; requêtes extérieures et erreurs de console font échouer le test.
-- `parcours` : saisie d'une opération par l'écran, rechargement, tous les écrans sans débordement horizontal, Suivi → Inventaire → journal filtré, une évaluation saisie (EVA-00001, page de la compétence), un stage saisi (STG-001, en cours) → journal filtré sur le stage, depuis l'intervention : fiche (FIC-001) puis note (NOT-00001) et retour à l'opération, export CSV du journal (fichier relu).
+- `parcours` : saisie d'une opération par l'écran, rechargement, tous les écrans sans débordement horizontal, Suivi → Inventaire → journal filtré, une évaluation saisie (EVA-00001, page de la compétence), un stage saisi (STG-001, en cours) → journal filtré sur le stage, depuis l'intervention : fiche (FIC-001) puis note (NOT-00001) et retour à l'opération, règle d'or écrite depuis l'opération puis rappelée dans une nouvelle opération, traitement → mention dans le journal, détail du rapport (et case décochée), export CSV du journal (fichier relu, avec le traitement).
 - Dans le journal, chercher une intervention par `.operation-titre` (le menu de filtre « Intervention » contient aussi son nom).
 - `hors-connexion` : conditions d'installation (CDP `Page.getInstallabilityErrors`), puis sans réseau : saisie, journal, export du classeur, sauvegarde, rapport, export CSV, écrans Notes et Fiches.
 - `mise-a-jour` : copie de l'app dans un dossier temporaire, nouvelle version 9.9.9 avec une migration n° 2 d'essai, bandeau dans les deux onglets, mise à jour, brouillon et opérations retrouvés, base en version 2, ancien cache effacé.
@@ -207,4 +215,5 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - [x] Version 1.2 : écrans Compétences (« + Évaluation », niveaux en gros boutons, validation) et Stages (statut, nombre d'interventions, stage visible dans le journal + filtre par stage). « Go » le 20/12/2026, en ligne (1.2.0), vérifiée sur Pixel 7 simulé : cache `surgilog-1.2.0`, conditions d'installation OK, sans connexion : saisie, journal, inventaire → journal, évaluation (EVA-00001), stage (STG-001) → journal filtré, bilan ; aucune erreur ni requête extérieure.
 - [x] Version 1.3 : écrans Notes (liée à une intervention, « Ajouter une note » depuis l'intervention) et Fiches (14 rubriques, lien depuis l'intervention), export CSV du journal (filtres appliqués, avertissement comme la sauvegarde). « Go » le 20/12/2026, en ligne (1.3.0), vérifiée sur Pixel 7 simulé : cache `surgilog-1.3.0`, conditions d'installation OK, sans connexion : saisie, journal, évaluation, stage, fiche (FIC-001) et note (NOT-00001) depuis l'intervention, tuiles Notes et Fiches, export CSV, bilan ; aucune erreur ni requête extérieure.
 - Plan V2 terminé. Plus tard : comptes et synchronisation (ne pas commencer sans l'accord de l'utilisateur).
-- Dans le PDF : notes et fiches seulement en nombres, jamais leur contenu.
+- [ ] Version 1.4 (demandée le 23/12/2026) : traitement particulier per et postopératoire (facultatif), règles d'or dans la fiche (texte libre, rappel quand on choisit l'intervention, jamais obligatoire), détail des interventions dans le PDF (case cochée d'office). Construite sur la branche, captures montrées ; en attente du « go ».
+- Dans le PDF : notes et fiches seulement en nombres, jamais leur contenu (ni les règles d'or).

@@ -322,7 +322,9 @@ cols1 = [("A", "ID intervention", 105, "id"), ("B", "Date", 92, "date"),
          ("M", "Difficultés rencontrées", 240, "long"), ("N", "Résultat et observations", 240, "long"),
          ("O", "Même opération que (facultatif)", 230, "text"),
          ("P", None, 190, "calc"), ("Q", None, 90, "calc"), ("R", None, 100, "calc"),
-         ("S", None, 90, "calc"), ("T", None, 230, "calc")]
+         ("S", None, 90, "calc"), ("T", None, 230, "calc"),
+         # ajoutées en version 1.4 de l'app, après les colonnes calculées pour ne rien décaler
+         ("U", "Traitement peropératoire", 240, "long"), ("V", "Traitement postopératoire", 240, "long")]
 NR = 30 if SMALL else 5000
 data_sheet(ws, cols1, NR, "INT-", 6)
 ws["P1"] = fx('=ARRAYFORMULA(IF(ROW(C:C)=1,"Spécialité",IF(C:C="",,IFERROR(VLOOKUP(C:C,FILTER(@P!E:F,'
@@ -336,7 +338,7 @@ ws["R1"] = fx('=ARRAYFORMULA(LET(dates,B:B,debut,@P!U2,IF(ROW(dates)=1,"Année d
               '"A"&(DATEDIF(debut,dates,"Y")+1)),))))')
 ws["S1"] = fx('=ARRAYFORMULA(IF(ROW(C:C)=1,"Fiche détaillée",IF(C:C="",,IFERROR(VLOOKUP(C:C,'
               'FILTER({@F!B:B,@F!A:A},@F!B:B<>"",ROW(@F!B:B)>1),2,FALSE),""))))')
-ws["T1"] = fx('=ARRAYFORMULA(LET(rempli,LEN(B:B&C:C&D:D&E:E&F:F&G:G&H:H&I:I&J:J&K:K&L:L&M:M&N:N&O:O)>0,'
+ws["T1"] = fx('=ARRAYFORMULA(LET(rempli,LEN(B:B&C:C&D:D&E:E&F:F&G:G&H:H&I:I&J:J&K:K&L:L&M:M&N:N&O:O&U:U&V:V)>0,'
               'manque,IF(B:B="","date, ","")&IF(C:C="","intervention, ","")&IF(D:D="","niveau, ",""),'
               'cle,B:B&"|"&C:C&"|"&D:D&"|"&L:L,'
               'groupes,IFERROR(QUERY(FILTER(cle,C:C<>"",ROW(C:C)>1),'
@@ -371,12 +373,16 @@ cf_formula(ws, f"T2:T{L1}", 'LEFT($T2,10)="À vérifier"', "FDE7D3", "9A4B00")
 cf_eq(ws, f"T2:T{L1}", "Doublon possible", "FFF2CC", "7A5B00")
 cf_eq(ws, f"T2:T{L1}", "Date future", "FDE7D3", "9A4B00")
 cf_eq(ws, f"Q2:Q{L1}", "Hors stage", fg=MUTED)
-cf_formula(ws, f"B2:D{L1}", 'AND(LEN($B2&$C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2&$N2&$O2)>0,B2="")', "FBE3E3")
+cf_formula(ws, f"B2:D{L1}", 'AND(LEN($B2&$C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2&$N2&$O2&$U2&$V2)>0,B2="")', "FBE3E3")
 ws["O1"].comment = Comment(
     "Facultatif. Quand tu as fait plusieurs interventions dans la même opération : une ligne par intervention, "
     "et sur la 2e ligne (et les suivantes) choisis ici la 1re. Mets la durée sur la 1re ligne seulement.",
     "SURGILOG", width=320, height=110)
 cf_formula(ws, f"A2:A{L1}", f"COUNTIF($A$2:$A${L1},$A2)>1", "F8D7DA", "8A1C1C", bold=True)
+ws["U1"].comment = Comment(
+    "Facultatif : un traitement particulier pendant l'intervention (U) ou après (V), "
+    "par exemple une antibioprophylaxie. Pas de nom ni de numéro de patient.",
+    "SURGILOG", width=320, height=90)
 
 # colonnes facultatives repliées (bouton + au-dessus des en-têtes) : urgence, type ; anesthésie à résultat
 for col in "EFJKLMN":
@@ -436,7 +442,9 @@ fiche_fields = ["Définition", "Indications", "Contre-indications", "Anatomie co
 cols3 = [("A", "ID fiche", 85, "id"), ("B", "Nom de l'intervention", 220, "text")]
 for i, f in enumerate(fiche_fields):
     cols3.append((get_column_letter(3 + i), f, 260, "long"))
-cols3 += [("Q", None, 190, "calc"), ("R", None, 110, "calc")]
+cols3 += [("Q", None, 190, "calc"), ("R", None, 110, "calc"),
+          # ajoutée en version 1.4 de l'app, après les colonnes calculées pour ne rien décaler
+          ("S", "Règles d’or", 260, "long")]
 NF = 20 if SMALL else 500
 data_sheet(ws, cols3, NF, "FIC-", 3)
 ws["Q1"] = fx('=ARRAYFORMULA(IF(ROW(B:B)=1,"Spécialité",IF(B:B="",,IFERROR(VLOOKUP(B:B,FILTER(@P!E:F,'
@@ -447,6 +455,10 @@ ws["R1"] = fx('=ARRAYFORMULA(LET(grp,IFERROR(QUERY(FILTER(@R!C:C,@R!C:C<>"",ROW(
 dv_list(ws, f"B2:B{NF + 1}", pref("E"), "Choisis l'intervention décrite par cette fiche.")
 cf_formula(ws, f"A2:A{NF + 1}", f"COUNTIF($A$2:$A${NF + 1},$A2)>1", "F8D7DA", "8A1C1C", bold=True)
 cf_formula(ws, f"B2:B{NF + 1}", f"AND($B2<>\"\",COUNTIF($B$2:$B${NF + 1},$B2)>1)", "FFF2CC", "7A5B00")
+ws["S1"].comment = Comment(
+    "Facultatif : ce que tu veux te rappeler à chaque fois que tu fais cette intervention. "
+    "L'app les affiche quand tu choisis l'intervention. Pas de nom ni de numéro de patient.",
+    "SURGILOG", width=320, height=100)
 
 # ================================================================ 04 Notes
 ws = ws4
@@ -1011,6 +1023,7 @@ if TEST:
         ws1[f"B{r}"], ws1[f"C{r}"], ws1[f"D{r}"], ws1[f"E{r}"], ws1[f"F{r}"] = dt_, iv, lv, urg, typ
         ws1[f"G{r}"], ws1[f"H{r}"], ws1[f"I{r}"] = "TEST Dr Encadreur", "TEST Hôpital A", "TEST Service 1"
         ws1[f"J{r}"], ws1[f"K{r}"], ws1[f"L{r}"] = "Générale", dur, diag
+    ws1["U2"], ws1["V2"] = "TEST antibioprophylaxie", "TEST antalgiques 48 h"
     lab2 = "INT-000002 · 02/12/2026 · Cure de hernie inguinale"
     ges = [
         (lab2, "Incision cutanée", "Réalisation sous supervision directe", 1, "Réalisé avec aide"),
@@ -1023,6 +1036,7 @@ if TEST:
         r = 2 + i
         ws2[f"B{r}"], ws2[f"C{r}"], ws2[f"D{r}"], ws2[f"E{r}"], ws2[f"F{r}"] = b, c, dd, e, f
     ws3["B2"], ws3["C2"] = "Appendicectomie", "TEST : exérèse de l'appendice vermiforme."
+    ws3["S2"] = "TEST : toujours vérifier la base appendiculaire."
     ws4["B2"], ws4["C2"], ws4["D2"] = d(2026, 12, 2), "TEST anatomie du canal inguinal", "Chirurgie générale"
     ws4["E2"], ws4["F2"], ws4["J2"] = lab2, "TEST", "En cours"
     eva = [("Sutures", "Réalisé sous supervision", d(2026, 11, 20), "TEST Dr Encadreur"),

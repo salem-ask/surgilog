@@ -36,9 +36,15 @@ function champsDe(table, r) {
 /**
  * actuel, importe : jeux de données (tableaux d'enregistrements).
  * options.dateDebut : date de début lue dans le classeur (null si absente : on garde celle de l'app).
+ * options.champsAbsents : { table: [champs] } que le classeur n'a pas (colonnes ajoutées depuis) : gardés.
  * Renvoie { jeu, resume } ; jeu est le carnet complet après fusion, à écrire d'un bloc.
  */
-export function preparerFusion(actuel, importe, { dateDebut = null, maintenant = horodatage() } = {}) {
+export function preparerFusion(actuel, importe, { dateDebut = null, champsAbsents = {}, maintenant = horodatage() } = {}) {
+  // Colonnes absentes du classeur (ancien modèle) : l'app garde ce qu'elle a dans ces champs.
+  const garder = (table, champs, existant) => {
+    for (const champ of champsAbsents[table] || []) champs[champ] = existant?.[champ] ?? null;
+    return champs;
+  };
   const resume = Object.fromEntries(TABLES.filter((t) => t !== 'listes').map((t) => [t, compteurVide()]));
   resume.listes = { ajoutes: 0, modifies: 0 };
   resume.operationsVides = 0;
@@ -89,6 +95,7 @@ export function preparerFusion(actuel, importe, { dateDebut = null, maintenant =
       const champs = { ...champsDe('interventions', m), operationId: opId };
       const ex = itvParNumero.get(m.numero);
       if (ex) {
+        garder('interventions', champs, ex);
         resultat.interventions.set(ex.id, remplacer('interventions', resultat.interventions.get(ex.id), champs, maintenant, resume.interventions));
         idsFinaux.set(m.id, ex.id);
       } else {
@@ -118,6 +125,7 @@ export function preparerFusion(actuel, importe, { dateDebut = null, maintenant =
       if ('interventionId' in champs) champs.interventionId = lien(r.interventionId);
       const ex = parNumero.get(r.numero);
       if (ex) {
+        garder(table, champs, ex);
         resultat[table].set(ex.id, remplacer(table, resultat[table].get(ex.id), champs, maintenant, resume[table]));
       } else {
         const n = nouvelEnregistrement(champs, maintenant);

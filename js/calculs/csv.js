@@ -16,7 +16,7 @@ export const COLONNES_JOURNAL = Object.freeze([
   'N°', 'Date', 'Intervention', 'Spécialité', 'Niveau de participation', 'Urgence ou programmée',
   "Type d'intervention", 'Chirurgien encadreur', 'Établissement', 'Service', "Type d'anesthésie",
   'Durée (min)', 'Diagnostic ou indication', 'Difficultés rencontrées', 'Résultat et observations',
-  'Même opération que', 'Stage', 'Année de formation', 'Gestes techniques',
+  'Traitement peropératoire', 'Traitement postopératoire', 'Même opération que', 'Stage', 'Année de formation', 'Gestes techniques',
 ]);
 
 /**
@@ -85,6 +85,8 @@ export function lignesCsvJournal(lignes, vue) {
       itv.diagnostic,
       itv.difficultes,
       itv.resultat,
+      itv.traitementPer,
+      itv.traitementPost,
       estPremiere ? null : etiquette(premiere),
       l.date ? (l.stage ? nomStage(l.stage) : HORS_STAGE) : null,
       l.annee,

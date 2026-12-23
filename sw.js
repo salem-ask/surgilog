@@ -13,7 +13,7 @@
 //     IndexedDB : elles ne sont jamais touchées ici) ;
 //   - les fichiers de l'app sont servis depuis le cache ; rien n'est demandé à d'autres sites.
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const PREFIXE = 'surgilog-';
 const CACHE = PREFIXE + VERSION;
 

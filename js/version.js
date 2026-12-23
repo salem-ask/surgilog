@@ -1,2 +1,2 @@
 // Version de l'application. À augmenter à chaque mise en ligne, en même temps que VERSION dans sw.js.
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';

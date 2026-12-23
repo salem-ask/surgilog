@@ -1,6 +1,10 @@
 // Contenu du rapport PDF : le bilan d'une période, comme « 08 Bilan et rapports » du classeur,
-// complété par l'inventaire et ses objectifs, les compétences évaluées et les stages.
-// Aucune donnée patient : ni diagnostic, ni texte libre (commentaires, notes, fiches, bilans de stage).
+// complété par l'inventaire et ses objectifs, les compétences évaluées, les stages et, si on le
+// demande, le détail des interventions.
+// Textes libres : seuls ceux des interventions (diagnostic, difficultés, résultat, traitements), et
+// seulement dans « Détail des interventions » (choix de l'utilisateur le 23/12/2026 : ces textes sont
+// anonymes ; une case permet de les retirer). Jamais : commentaires des gestes et des évaluations,
+// contenu des notes et des fiches, objectifs et bilans de stage.
 // Fonctions pures, testées avec node --test.
 
 import { NON_CLASSEE } from '../donnees/modele.js';
@@ -10,7 +14,7 @@ import {
 import { evaluationsDeLaPeriode, STATUTS_EVALUATION } from './competences.js';
 import { stagesDeLaPeriode } from './stages.js';
 import { estDateIso } from './dates.js';
-import { comparerFr } from './texte.js';
+import { comparerFr, nettoyer } from './texte.js';
 
 /** Au-delà de ce nombre de mois, l'évolution est montrée année par année. */
 export const MOIS_MAX_DETAIL = 24;
@@ -30,6 +34,7 @@ export function choixParDefaut(jour, debutFormation) {
     numero: /^A\d+$/.test(annee) ? Number(annee.slice(1)) : 1,
     du: estDateIso(debutFormation) && debutFormation <= jour ? debutFormation : `${a}-01-01`,
     au: jour,
+    detail: true,
   };
 }
 
@@ -47,6 +52,8 @@ export function lireChoix(parametres, base) {
   entier('trimestre', 1, 4);
   entier('numero', 1, 99);
   for (const k of ['du', 'au']) if (estDateIso(parametres.get(k))) choix[k] = parametres.get(k);
+  if (parametres.get('detail') === 'non') choix.detail = false;
+  if (parametres.get('detail') === 'oui') choix.detail = true;
   return choix;
 }
 
@@ -58,7 +65,44 @@ export function parametresChoix(choix) {
   }[choix.type] || [];
   const p = new URLSearchParams({ periode: choix.type });
   for (const k of utiles) p.set(k, String(choix[k]));
+  if (choix.detail === false) p.set('detail', 'non');
   return p.toString();
+}
+
+/** Textes d'une intervention repris dans « Détail des interventions », dans l'ordre du registre. */
+export const TEXTES_DETAIL = Object.freeze([
+  ['diagnostic', 'Diagnostic ou indication'],
+  ['difficultes', 'Difficultés rencontrées'],
+  ['resultat', 'Résultat et observations'],
+  ['traitementPer', 'Traitement peropératoire'],
+  ['traitementPost', 'Traitement postopératoire'],
+]);
+
+/**
+ * Interventions de la période, de la plus ancienne à la plus récente :
+ * [{ numero, date, nom, niveau, specialite, gestes: ['Incision cutanée (×2)', …], textes: [[libellé, texte]] }].
+ * Seules les cases remplies sont reprises ; jamais les commentaires des gestes.
+ */
+export function detailInterventions(vue, debut, fin) {
+  const gestes = new Map();
+  for (const { geste, ligne } of vue.gestes || []) {
+    if (!ligne || !geste.geste) continue;
+    if (!gestes.has(ligne.id)) gestes.set(ligne.id, []);
+    const fois = Number.isInteger(geste.repetitions) && geste.repetitions > 1 ? ` (×${geste.repetitions})` : '';
+    gestes.get(ligne.id).push({ ordre: geste.ordre ?? 0, texte: `${geste.geste}${fois}` });
+  }
+  return vue.lignes
+    .filter((l) => l.nom && estDateIso(l.date) && l.date >= debut && l.date <= fin)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.numero || 0) - (b.numero || 0)))
+    .map((l) => ({
+      numero: l.numero,
+      date: l.date,
+      nom: l.nom,
+      niveau: l.niveau,
+      specialite: l.specialite,
+      gestes: (gestes.get(l.id) || []).sort((a, b) => a.ordre - b.ordre).map((g) => g.texte),
+      textes: TEXTES_DETAIL.map(([champ, libelle]) => [libelle, nettoyer(l.intervention[champ])]).filter(([, t]) => t),
+    }));
 }
 
 /** Ordre de l'inventaire : par spécialité (« Non classée » à la fin), puis les plus fréquentes. */
@@ -73,7 +117,8 @@ function comparerInventaire(a, b) {
  * Tout ce que montre le rapport pour une période.
  * Renvoie null si la période est incomplète, sinon
  * { periode: { debut, fin, libelle }, stats, evolution, parAnnee, inventaire, objectifs: { total, atteints },
- *   evaluations, competences: { evaluations, validees }, notes, fiches, stages, horsStage, vide }.
+ *   evaluations, competences: { evaluations, validees }, notes, fiches, stages, horsStage,
+ *   detail (null si choix.detail vaut false, sinon detailInterventions), vide }.
  */
 export function contenuRapport(vue, choix, { jour }) {
   const periode = bornesPeriode(choix, { debutFormation: vue.debut, lignes: vue.lignes, jour });
@@ -122,6 +167,7 @@ export function contenuRapport(vue, choix, { jour }) {
     fiches,
     stages,
     horsStage,
+    detail: choix.detail === false ? null : detailInterventions(vue, debut, fin),
     vide: !stats.interventions && !evaluations.length && !notes && !stages.length,
   };
 }

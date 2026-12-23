@@ -101,10 +101,11 @@ export const NOMS_LISTES = Object.freeze(Object.keys(LISTES));
 /** Champs métier de chaque type d'enregistrement (sans les champs techniques). */
 export const CHAMPS = Object.freeze({
   operations: ['date', 'etablissement', 'service', 'encadreur', 'urgence', 'typeIntervention', 'anesthesie', 'duree'],
-  interventions: ['numero', 'operationId', 'ordre', 'nom', 'niveau', 'diagnostic', 'difficultes', 'resultat'],
+  interventions: ['numero', 'operationId', 'ordre', 'nom', 'niveau', 'diagnostic', 'difficultes', 'resultat',
+    'traitementPer', 'traitementPost'],
   gestes: ['numero', 'interventionId', 'lienTexte', 'ordre', 'geste', 'niveau', 'repetitions', 'maitrise', 'encadreur', 'commentaires'],
   listes: ['liste', 'valeur', 'ordre', 'specialite', 'objectif', 'categorie'],
-  fiches: ['numero', 'intervention', 'rubriques'],
+  fiches: ['numero', 'intervention', 'rubriques', 'reglesOr'],
   notes: ['numero', 'date', 'sujet', 'specialite', 'interventionId', 'lienTexte', 'appris', 'questions', 'aReviser', 'references', 'statut'],
   evaluations: ['numero', 'competence', 'niveau', 'date', 'encadreur', 'commentaires'],
   stages: ['numero', 'etablissement', 'service', 'specialite', 'encadreur', 'debut', 'fin', 'objectifs', 'bilan'],
@@ -120,6 +121,9 @@ export const RUBRIQUES_FICHE = Object.freeze([
   'Étapes opératoires', 'Gestes techniques importants', 'Complications possibles',
   'Surveillance postopératoire', 'Points essentiels à retenir', 'Références bibliographiques',
 ]);
+
+/** Plus long texte qu'une case du classeur peut garder (pour que l'export reste possible). */
+export const TEXTE_MAX = 32767;
 
 /** Rappel affiché à côté des textes libres. */
 export const RAPPEL_CONFIDENTIALITE = 'Pas de nom ni de numéro de patient';

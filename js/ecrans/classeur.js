@@ -115,7 +115,7 @@ function carteImporter() {
     const rc = resumeJeu(r.jeu);
     const ra = resumeJeu(actuel);
     const vide = carnetVide(actuel);
-    const fusion = preparerFusion(actuel, r.jeu, { dateDebut: r.dateDebutLue });
+    const fusion = preparerFusion(actuel, r.jeu, { dateDebut: r.dateDebutLue, champsAbsents: r.champsAbsents });
     const fi = fusion.resume.interventions;
     const numeros = fi.numerosRemplaces.map((n) => formaterNumero('INT', n));
 
@@ -182,7 +182,7 @@ function carteImporter() {
     });
     if (!ok) return;
     // Recalculée au dernier moment, au cas où le carnet aurait changé entre-temps (autre onglet).
-    const fusion = preparerFusion(jeuActuel(), r.jeu, { dateDebut: r.dateDebutLue });
+    const fusion = preparerFusion(jeuActuel(), r.jeu, { dateDebut: r.dateDebutLue, champsAbsents: r.champsAbsents });
     await ecrireEtPartir(fusion.jeu, 'Classeur fusionné avec ton carnet.');
   }
 

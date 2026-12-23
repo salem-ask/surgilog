@@ -1,6 +1,7 @@
 // Parcours principal sur téléphone (Pixel 7) et sur ordinateur : saisir une opération,
 // la retrouver dans le journal après rechargement, ouvrir chaque écran sans erreur,
-// puis les carnets (évaluation, stage, fiche, note) et l'export CSV du journal.
+// puis les carnets (évaluation, stage, fiche, note), les règles d'or et le traitement d'une intervention,
+// le détail des interventions dans le rapport et l'export CSV du journal.
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -134,6 +135,44 @@ for (const appareil of ['telephone', 'ordinateur']) {
     await page.locator('.ligne-lien', { hasText: 'TEST note de parcours' }).getByText('À réviser').waitFor();
     assert.equal(await largeurDepassee(page), 0, 'les notes débordent sur le côté');
 
+    // Règles d'or : écrites dans la fiche depuis l'opération, puis rappelées sous le nom de l'intervention.
+    await page.goto(adresseOperation);
+    await page.getByRole('link', { name: '＋ Ajouter une règle d’or' }).click();
+    await page.waitForURL(/#\/fiche\/[^?]+\?.*regles=1/);
+    const regles = page.getByRole('textbox', { name: /Règles d’or/ });
+    await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA');
+    await regles.fill('TEST toujours faire le TR après');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText('Fiche enregistrée.', { exact: true }).waitFor();
+    await page.waitForURL(adresseOperation);
+    await page.locator('.regles-or').getByText('TEST toujours faire le TR après').waitFor();
+    assert.equal(await page.getByRole('link', { name: '＋ Ajouter une règle d’or' }).count(), 0);
+
+    // Traitement particulier : facultatif et replié ; enregistré avec l'opération, signalé dans le journal.
+    await page.locator('summary', { hasText: 'Traitement particulier' }).click();
+    await page.getByLabel('Traitement peropératoire', { exact: true }).fill('TEST céfazoline 2 g');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText('Modifications enregistrées.').waitFor();
+    await page.waitForURL(/#\/journal$/);
+    await page.locator('.operation', { hasText: 'Appendicectomie' }).getByText('Traitement peropératoire').first().waitFor();
+
+    // Nouvelle opération : choisir l'intervention fait apparaître ses règles d'or (un rappel, rien à valider).
+    await page.goto(serveur.url + '#/nouvelle');
+    await page.getByRole('combobox', { name: /Nom de l’intervention/ }).fill('appendic');
+    await page.getByRole('option', { name: /Appendicectomie/ }).first().click();
+    await page.locator('.regles-or').getByText('TEST toujours faire le TR après').waitFor();
+    assert.equal(await largeurDepassee(page), 0, 'la saisie avec les règles d’or déborde sur le côté');
+
+    // Rapport : le détail des interventions reprend leurs textes ; la case le retire.
+    await page.goto(serveur.url + '#/rapport');
+    const detail = page.locator('.rapport-section', { hasText: 'Détail des interventions' });
+    await detail.getByText('TEST céfazoline 2 g').waitFor();
+    assert.equal(await largeurDepassee(page), 0, 'le rapport déborde sur le côté');
+    await page.getByLabel('Inclure le détail des interventions').uncheck();
+    await page.waitForURL(/detail=non/);
+    await page.getByText(/Ce bilan ne contient aucune donnée patient/).waitFor();
+    assert.equal(await detail.count(), 0);
+
     // Export CSV du journal : avertissement, puis fichier lisible par Excel (BOM, « ; »).
     await page.goto(serveur.url + '#/journal');
     await page.getByRole('button', { name: 'Exporter en CSV' }).click();
@@ -146,6 +185,7 @@ for (const appareil of ['telephone', 'ordinateur']) {
     const csv = readFileSync(await telechargement.path(), 'utf8');
     assert.ok(csv.startsWith('\uFEFFN°;Date;Intervention;'), 'en-tête du CSV');
     assert.match(csv, /\r\nINT-000001;\d{2}\/\d{2}\/\d{4};Appendicectomie;/);
+    assert.match(csv, /;TEST céfazoline 2 g;/);
 
     // Sur téléphone, la barre de navigation est en bas ; sur ordinateur, sur le côté.
     const nav = await page.locator('.navigation').boundingBox();

@@ -200,7 +200,7 @@ export function passeFiltres(ligne, f = {}) {
     const itv = ligne.intervention;
     const texte = [
       ligne.nom, ligne.niveau, ligne.specialite, ligne.diagnostic, itv.difficultes, itv.resultat,
-      op.etablissement, op.service, op.encadreur, op.urgence, op.typeIntervention, op.anesthesie,
+      itv.traitementPer, itv.traitementPost, op.etablissement, op.service, op.encadreur, op.urgence, op.typeIntervention, op.anesthesie,
       versFr(ligne.date), formaterNumero('INT', ligne.numero),
     ].filter(Boolean).join(' ');
     if (!correspond(texte, f.recherche)) return false;

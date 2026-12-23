@@ -2,7 +2,7 @@
 // vérification puis préparation des enregistrements à écrire (avec leurs numéros EVA, STG, NOT, FIC,
 // jamais réutilisés). Fonctions pures, testées avec node --test.
 
-import { NIVEAUX_COMPETENCE, NIVEAU_COMPETENCE_VALIDE, NUMEROS, RUBRIQUES_FICHE, formaterNumero } from './modele.js';
+import { NIVEAUX_COMPETENCE, NIVEAU_COMPETENCE_VALIDE, NUMEROS, RUBRIQUES_FICHE, TEXTE_MAX, formaterNumero } from './modele.js';
 import { nouvelEnregistrement, memeContenu } from './enregistrements.js';
 import { nettoyer, normaliser } from '../calculs/texte.js';
 import { estDateIso, versFr } from '../calculs/dates.js';
@@ -12,8 +12,7 @@ import { horodatage } from '../outils/uuid.js';
 const valeurs = (c) => (c instanceof Map ? [...c.values()] : [...(c || [])]);
 const actif = (r) => r && !r.supprimeLe;
 
-/** Plus long texte qu'une case du classeur peut garder (pour que l'export reste possible). */
-export const TEXTE_MAX = 32767;
+export { TEXTE_MAX };
 
 function texteTropLong(nomChamp, texte, erreurs) {
   if (texte && texte.length > TEXTE_MAX) {
@@ -254,9 +253,14 @@ export function rubriquesRemplies(fiche) {
   return Array.isArray(fiche?.rubriques) ? fiche.rubriques.filter((r) => nettoyer(r)).length : 0;
 }
 
+/** Règles d'or d'une intervention (texte libre de sa fiche), ou null. */
+export function reglesOrDe(intervention, fiches) {
+  return nettoyer(ficheDe(intervention, fiches)?.reglesOr);
+}
+
 export function normaliserFiche(b) {
   const rubriques = RUBRIQUES_FICHE.map((_, i) => nettoyer(Array.isArray(b.rubriques) ? b.rubriques[i] : null));
-  return { id: b.id || null, intervention: nettoyer(b.intervention), rubriques };
+  return { id: b.id || null, intervention: nettoyer(b.intervention), reglesOr: nettoyer(b.reglesOr), rubriques };
 }
 
 /**
@@ -275,19 +279,20 @@ export function verifierFiche(b, etat) {
       erreurs.push(`Une fiche existe déjà pour « ${b.intervention} » (${formaterNumero('FIC', autre.numero)}) : modifie-la plutôt.`);
     }
   }
+  texteTropLong('Règles d’or', b.reglesOr, erreurs);
   b.rubriques.forEach((r, i) => texteTropLong(RUBRIQUES_FICHE[i], r, erreurs));
   if (!b.id) {
     const plein = capaciteAtteinte('FIC', etat.compteurs);
     if (plein) erreurs.push(plein);
   }
   if (erreurs.length) return { erreurs, avertissements };
-  if (!b.rubriques.some(Boolean)) avertissements.push('Aucune rubrique n’est remplie : la fiche sera vide.');
+  if (!b.reglesOr && !b.rubriques.some(Boolean)) avertissements.push('Aucune rubrique n’est remplie : la fiche sera vide.');
   return { erreurs, avertissements };
 }
 
 /** Prépare la fiche à écrire : { fiches: [..], compteurs, fiche }. */
 export function preparerFiche(b, etat, maintenant = horodatage()) {
-  const champs = { intervention: b.intervention, rubriques: [...b.rubriques] };
+  const champs = { intervention: b.intervention, rubriques: [...b.rubriques], reglesOr: b.reglesOr ?? null };
   const { enregistrement, compteurs, change } = preparer('fiches', 'FIC', champs, b.id, etat, maintenant);
   return { fiches: change ? [enregistrement] : [], compteurs, fiche: enregistrement };
 }
@@ -297,7 +302,7 @@ export function brouillonDepuisFiche(id, etat) {
   const f = valeurs(etat.fiches).find((x) => x.id === id && actif(x));
   if (!f) return null;
   const rubriques = RUBRIQUES_FICHE.map((_, i) => (Array.isArray(f.rubriques) ? f.rubriques[i] ?? null : null));
-  return { id: f.id, numero: f.numero, intervention: f.intervention ?? null, rubriques };
+  return { id: f.id, numero: f.numero, intervention: f.intervention ?? null, reglesOr: f.reglesOr ?? null, rubriques };
 }
 
 /** Numéro lisible d'un enregistrement déjà numéroté (« EVA-00012 »). */

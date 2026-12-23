@@ -84,11 +84,13 @@ function carnetApp() {
     urgence: null, typeIntervention: null, anesthesie: null, duree: null });
   jeu.operations.push(op1, op2);
   const i1 = n({ numero: 3, operationId: op1.id, ordre: 0, nom: 'Laparotomie exploratrice', niveau: 'Assistance',
-    diagnostic: 'TEST ligne 1\nligne 2 <b> & "guillemets" ’', difficultes: 'TEST 🩺 accents éèàçœ', resultat: null });
-  const i2 = n({ numero: 4, operationId: op1.id, ordre: 1, nom: 'Appendicectomie', niveau: 'Observation', diagnostic: null, difficultes: null, resultat: 'TEST' });
-  const i3 = n({ numero: 7, operationId: op1.id, ordre: 2, nom: 'Nom hors liste TEST', niveau: null, diagnostic: null, difficultes: null, resultat: null });
-  const i4 = n({ numero: 5, operationId: op2.id, ordre: 0, nom: 'Thyroïdectomie', niveau: "Autonomie validée par l'encadreur", diagnostic: null, difficultes: null, resultat: null });
-  const supprimee = { ...n({ numero: 6, operationId: op2.id, ordre: 1, nom: 'Mastectomie', niveau: 'Assistance', diagnostic: 'TEST supprimée', difficultes: null, resultat: null }), supprimeLe: MAINTENANT };
+    diagnostic: 'TEST ligne 1\nligne 2 <b> & "guillemets" ’', difficultes: 'TEST 🩺 accents éèàçœ', resultat: null,
+    traitementPer: 'TEST antibioprophylaxie\n2 g', traitementPost: 'TEST = anticoagulation' });
+  const vide = { diagnostic: null, difficultes: null, resultat: null, traitementPer: null, traitementPost: null };
+  const i2 = n({ numero: 4, operationId: op1.id, ordre: 1, nom: 'Appendicectomie', niveau: 'Observation', ...vide, resultat: 'TEST', traitementPost: 'TEST antalgiques' });
+  const i3 = n({ numero: 7, operationId: op1.id, ordre: 2, nom: 'Nom hors liste TEST', niveau: null, ...vide });
+  const i4 = n({ numero: 5, operationId: op2.id, ordre: 0, nom: 'Thyroïdectomie', niveau: "Autonomie validée par l'encadreur", ...vide });
+  const supprimee = { ...n({ numero: 6, operationId: op2.id, ordre: 1, nom: 'Mastectomie', niveau: 'Assistance', ...vide, diagnostic: 'TEST supprimée' }), supprimeLe: MAINTENANT };
   jeu.interventions.push(i1, i2, i3, i4, supprimee);
   jeu.gestes.push(
     n({ numero: 1, interventionId: i2.id, lienTexte: null, ordre: 0, geste: 'Incision cutanée', niveau: 'Assistance', repetitions: 3, maitrise: null, encadreur: 'TEST Dr B', commentaires: 'TEST' }),
@@ -96,7 +98,8 @@ function carnetApp() {
   );
   jeu.notes.push(n({ numero: 2, date: '2026-12-12', sujet: 'TEST sujet', specialite: null, interventionId: i4.id, lienTexte: null,
     appris: 'TEST', questions: null, aReviser: null, references: null, statut: 'À réviser' }));
-  jeu.fiches.push(n({ numero: 1, intervention: 'Thyroïdectomie', rubriques: ['TEST définition', ...new Array(12).fill(null), 'TEST réf.'] }));
+  jeu.fiches.push(n({ numero: 1, intervention: 'Thyroïdectomie', rubriques: ['TEST définition', ...new Array(12).fill(null), 'TEST réf.'],
+    reglesOr: 'TEST vérifier les récurrents\nTEST calcémie après' }));
   jeu.evaluations.push(n({ numero: 1, competence: 'Sutures', niveau: 'Observé', date: '2026-12-01', encadreur: null, commentaires: null }));
   jeu.stages.push(n({ numero: 1, etablissement: 'TEST Hôpital A', service: 'TEST Service 1', specialite: null, encadreur: null,
     debut: '2026-11-01', fin: null, objectifs: null, bilan: null }));

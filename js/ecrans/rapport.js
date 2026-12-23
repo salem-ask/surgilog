@@ -1,10 +1,11 @@
 // Bilans et rapport PDF : le bilan d'une période, à imprimer ou à enregistrer en PDF (Imprimer →
 // Enregistrer au format PDF), sur Android comme sur ordinateur. Sans bibliothèque : une page avec un
-// style d'impression A4 (css/app.css, @media print). Aucune donnée patient : ni diagnostic, ni texte
-// libre (commentaires, contenu des notes et des fiches, objectifs et bilans de stage).
+// style d'impression A4 (css/app.css, @media print). Textes libres : seulement ceux des interventions,
+// dans « Détail des interventions » (case cochée d'office, voir js/calculs/rapport.js). Jamais :
+// commentaires, contenu des notes et des fiches, règles d'or, objectifs et bilans de stage.
 
 import { etat } from '../donnees/depot.js';
-import { NIVEAUX_PARTICIPATION, MOIS, NON_CLASSEE } from '../donnees/modele.js';
+import { NIVEAUX_PARTICIPATION, MOIS, NON_CLASSEE, formaterNumero } from '../donnees/modele.js';
 import { TYPES_PERIODE, anneesConnues, anneeFormation } from '../calculs/calculs.js';
 import { contenuRapport, choixParDefaut, lireChoix, parametresChoix } from '../calculs/rapport.js';
 import { STATUTS_EVALUATION } from '../calculs/competences.js';
@@ -138,7 +139,7 @@ function barreProgression(progression) {
 // ------------------------------------------------------------ le rapport
 
 function rapport(contenu, { jour, nomInterne }) {
-  const { periode, stats, evolution, parAnnee, inventaire, objectifs, evaluations, competences, notes, fiches, stages, horsStage } = contenu;
+  const { periode, stats, evolution, parAnnee, inventaire, objectifs, evaluations, competences, notes, fiches, stages, horsStage, detail } = contenu;
   const entete = h('header', { class: 'rapport-entete' },
     h('p', { class: 'rapport-marque' }, 'SURGILOG'),
     h('h2', { class: 'rapport-titre' }, 'Bilan de formation chirurgicale'),
@@ -153,7 +154,9 @@ function rapport(contenu, { jour, nomInterne }) {
       h('p', {}, 'Nom et fonction :'),
       h('p', {}, 'Date :'),
       h('p', { class: 'visa-signature' }, 'Signature et cachet :')));
-  const pied = h('p', { class: 'rapport-pied' }, `Établi avec SURGILOG le ${versFr(jour)}. Ce bilan ne contient aucune donnée patient.`);
+  const avecDetail = Boolean(detail && detail.length);
+  const pied = h('p', { class: 'rapport-pied' }, `Établi avec SURGILOG le ${versFr(jour)}. `
+    + (avecDetail ? 'Données anonymisées : ni nom ni numéro de patient.' : 'Ce bilan ne contient aucune donnée patient.'));
 
   if (contenu.vide) {
     return h('article', { class: 'rapport', 'aria-label': 'Rapport' }, entete,
@@ -271,6 +274,19 @@ function rapport(contenu, { jour, nomInterne }) {
       tableau([{ titre: 'Stage' }, { titre: 'Dates' }, { titre: 'Interventions', nombre: true }], lignesStages)));
   }
 
+  if (avecDetail) {
+    sections.push(sec('Détail des interventions', {
+      tete: h('p', { class: 'aide' }, 'De la plus ancienne à la plus récente. Seules les cases remplies sont reprises.'),
+    },
+      h('ol', { class: 'detail-interventions' }, detail.map((d) => h('li', { class: 'detail-intervention' },
+        h('p', { class: 'detail-titre' },
+          h('strong', {}, d.nom), ` · ${versFr(d.date)}`, h('span', { class: 'discret' }, ` · ${formaterNumero('INT', d.numero)}`)),
+        h('p', { class: 'discret' }, [d.niveau || 'Niveau à compléter', d.specialite].filter(Boolean).join(' · ')),
+        d.gestes.length || d.textes.length ? h('dl', { class: 'detail-textes' },
+          d.gestes.length ? [h('dt', {}, 'Gestes techniques'), h('dd', {}, d.gestes.join(' · '))] : null,
+          d.textes.map(([libelle, texte]) => [h('dt', {}, libelle), h('dd', {}, texte)])) : null)))));
+  }
+
   return h('article', { class: 'rapport', 'aria-label': 'Rapport' }, entete, sections, visa, pied);
 }
 
@@ -302,7 +318,7 @@ export function afficher(conteneur, { requete }) {
   const bouton = h('button', { type: 'button', class: 'bouton bouton-principal bouton-plein' }, 'Imprimer ou enregistrer en PDF');
 
   function changer(cle, valeur) {
-    choix = { ...choix, [cle]: ['type', 'du', 'au'].includes(cle) ? valeur : Number(valeur) };
+    choix = { ...choix, [cle]: ['type', 'du', 'au', 'detail'].includes(cle) ? valeur : Number(valeur) };
     dernierChoix = choix;
     // L'adresse garde la période choisie (sans recharger l'écran).
     history.replaceState(null, '', `#/rapport?${parametresChoix(choix)}`);
@@ -348,11 +364,19 @@ export function afficher(conteneur, { requete }) {
 
   bouton.addEventListener('click', () => window.print());
 
+  // Détail des interventions : coché d'office, à décocher pour un bilan court.
+  const caseDetail = h('input', { type: 'checkbox', checked: choix.detail !== false });
+  caseDetail.addEventListener('change', () => changer('detail', caseDetail.checked));
+
   remplacer(conteneur,
     h('section', { class: 'carte non-imprime', 'aria-labelledby': 'titre-rapport' },
       h('h1', { id: 'titre-rapport' }, 'Bilans et rapport PDF'),
-      h('p', {}, 'Le bilan d’une période, à imprimer ou à enregistrer en PDF pour ton encadreur. Il ne contient aucune donnée patient : ni diagnostic, ni commentaire, ni contenu de note.'),
+      h('p', {}, 'Le bilan d’une période, à imprimer ou à enregistrer en PDF pour ton encadreur.'),
       zoneChamps,
+      h('label', { class: 'case' }, caseDetail, ' Inclure le détail des interventions'),
+      h('p', { class: 'aide aide-case' }, 'Diagnostic, difficultés, résultat, traitements et gestes de chaque intervention. '
+        + 'Ces textes partent avec le PDF : vérifie qu’ils ne contiennent ni nom ni numéro de patient. '
+        + 'Les notes et les fiches n’y figurent qu’en nombres.'),
       bouton,
       h('p', { class: 'aide' }, 'Puis choisis « Enregistrer au format PDF » comme imprimante (sur Android comme sur ordinateur).'),
       etat.reglages.nomInterne ? null

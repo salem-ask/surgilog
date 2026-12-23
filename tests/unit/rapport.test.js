@@ -18,7 +18,7 @@ async function vueTest(modifier = () => {}) {
 
 test('rapport : choix de période par défaut, lu et écrit dans l’adresse', () => {
   const base = choixParDefaut(JOUR, '2025-11-03');
-  assert.deepEqual(base, { type: 'toute', annee: 2026, mois: 12, trimestre: 4, numero: 2, du: '2025-11-03', au: JOUR });
+  assert.deepEqual(base, { type: 'toute', annee: 2026, mois: 12, trimestre: 4, numero: 2, du: '2025-11-03', au: JOUR, detail: true });
   assert.equal(choixParDefaut(JOUR, '2027-01-01').du, '2026-01-01');
 
   const lu = lireChoix(new URLSearchParams('periode=mois&annee=2025&mois=3'), base);
@@ -29,6 +29,11 @@ test('rapport : choix de période par défaut, lu et écrit dans l’adresse', (
   assert.deepEqual(lireChoix(new URLSearchParams('periode=semaine&mois=13&du=2026-02-30&numero=0'), base), base);
   assert.equal(parametresChoix({ ...base, type: 'dates', du: '2026-01-01', au: '2026-06-30' }), 'periode=dates&du=2026-01-01&au=2026-06-30');
   assert.equal(parametresChoix(base), 'periode=toute');
+  // Le détail des interventions est inclus d'office ; « detail=non » le retire.
+  const sansDetail = lireChoix(new URLSearchParams('periode=toute&detail=non'), base);
+  assert.equal(sansDetail.detail, false);
+  assert.equal(parametresChoix(sansDetail), 'periode=toute&detail=non');
+  assert.equal(lireChoix(new URLSearchParams('periode=toute&detail=oui'), sansDetail).detail, true);
 });
 
 test('rapport : toute la formation, mois par mois, inventaire et objectifs', async () => {
@@ -51,15 +56,39 @@ test('rapport : toute la formation, mois par mois, inventaire et objectifs', asy
   assert.deepEqual(specialites, [...specialites].sort((a, b) => a.localeCompare(b, 'fr')));
 });
 
-test('rapport : aucune donnée patient (ni diagnostic, ni texte libre)', async () => {
+test('rapport : textes des interventions seulement dans le détail, jamais les autres textes libres', async () => {
   const vue = await vueTest((jeu) => {
-    jeu.interventions[0].diagnostic = 'TEST diagnostic à ne pas montrer';
-    jeu.interventions[0].difficultes = 'TEST difficultés à ne pas montrer';
-    jeu.interventions[0].resultat = 'TEST résultat à ne pas montrer';
+    jeu.interventions[0].diagnostic = 'TEST diagnostic du détail';
+    jeu.interventions[0].difficultes = 'TEST difficultés du détail';
+    jeu.interventions[0].resultat = 'TEST résultat du détail';
+    jeu.interventions[0].traitementPer = 'TEST traitement per du détail';
+    jeu.interventions[0].traitementPost = 'TEST traitement post du détail';
     jeu.gestes[0].commentaires = 'TEST commentaire à ne pas montrer';
+    jeu.fiches[0].reglesOr = 'TEST règle d’or à ne pas montrer';
   });
-  const texte = JSON.stringify(contenuRapport(vue, { type: 'toute' }, { jour: JOUR }));
-  assert.doesNotMatch(texte, /à ne pas montrer|TEST appendicite|TEST hernie|TEST péritonite/);
+  // Sans le détail (case décochée) : aucun texte libre.
+  const sans = contenuRapport(vue, { type: 'toute', detail: false }, { jour: JOUR });
+  assert.equal(sans.detail, null);
+  assert.doesNotMatch(JSON.stringify(sans), /du détail|à ne pas montrer|TEST appendicite|TEST hernie|TEST péritonite/);
+
+  // Avec le détail (choix par défaut) : les textes des interventions, rien d'autre.
+  const avec = contenuRapport(vue, { type: 'toute' }, { jour: JOUR });
+  assert.equal(avec.detail.length, avec.stats.interventions);
+  assert.doesNotMatch(JSON.stringify(avec), /à ne pas montrer/);
+  const dates = avec.detail.map((d) => d.date);
+  assert.deepEqual(dates, [...dates].sort(), 'de la plus ancienne à la plus récente');
+  const premiere = avec.detail.find((d) => d.numero === 1);
+  assert.deepEqual(premiere.textes, [
+    ['Diagnostic ou indication', 'TEST diagnostic du détail'],
+    ['Difficultés rencontrées', 'TEST difficultés du détail'],
+    ['Résultat et observations', 'TEST résultat du détail'],
+    ['Traitement peropératoire', 'TEST traitement per du détail'],
+    ['Traitement postopératoire', 'TEST traitement post du détail'],
+  ]);
+  // Seules les cases remplies : une intervention sans texte n'a aucune ligne de texte.
+  const hernie = avec.detail.find((d) => d.numero === 2);
+  assert.deepEqual(hernie.textes, [['Diagnostic ou indication', 'TEST hernie inguinale droite']]);
+  assert.deepEqual(hernie.gestes, ['Incision cutanée', 'Dissection (×2)', 'Suture cutanée (points séparés)']);
 });
 
 test('rapport : longue période année par année, objectif pas encore commencé, période incomplète', async () => {

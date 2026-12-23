@@ -18,11 +18,14 @@ import {
 import {
   valeursListe, vueActuelle, interventionsRecentes, gestesRecents, ajouterDansListe, titre,
 } from './commun.js';
-import { ficheDe, rubriquesRemplies } from '../donnees/carnets.js';
+import { ficheDe, rubriquesRemplies, reglesOrDe } from '../donnees/carnets.js';
 import { lienFiche } from './fiches.js';
 
 function interventionVide() {
-  return { id: null, nom: null, niveau: null, diagnostic: null, difficultes: null, resultat: null, gestes: [] };
+  return {
+    id: null, nom: null, niveau: null, diagnostic: null, difficultes: null, resultat: null,
+    traitementPer: null, traitementPost: null, gestes: [],
+  };
 }
 
 function nouveauBrouillon() {
@@ -48,7 +51,8 @@ function brouillonGarde() {
 }
 
 function brouillonVide(b) {
-  return !b.interventions.some((i) => i.nom || i.niveau || i.diagnostic || i.difficultes || i.resultat || i.gestes.length);
+  return !b.interventions.some((i) => i.nom || i.niveau || i.diagnostic || i.difficultes || i.resultat
+    || i.traitementPer || i.traitementPost || i.gestes.length);
 }
 
 export function afficher(conteneur, { params }) {
@@ -208,9 +212,21 @@ export function afficher(conteneur, { params }) {
       recents: () => interventionsRecentes(vueActuelle()),
       valeur: itv.nom,
       sousTexte: (v) => `Spécialité : ${specialiteDe(v, vueActuelle().index)}`,
-      surChoix: (v) => { itv.nom = v; changement(); },
+      surChoix: (v) => { itv.nom = v; changement(); rendreRegles(); },
       surAjout: (texte) => ajouterDansListe('interventions', texte),
     });
+    // Règles d'or de l'intervention choisie (écrites dans sa fiche) : un simple rappel, rien à valider.
+    const zoneRegles = h('div', { 'aria-live': 'polite' });
+    function rendreRegles() {
+      const regles = reglesOrDe(itv.nom, vueActuelle().fiches);
+      remplacer(zoneRegles, regles ? h('aside', { class: 'regles-or', 'aria-label': 'Règles d’or' },
+        h('p', { class: 'regles-or-titre' }, '★ Règles d’or'),
+        h('p', { class: 'regles-or-texte' }, regles),
+        enModification && itv.id
+          ? h('a', { class: 'bouton-lien', href: lienFiche(itv.nom, vueActuelle().fiches, id, { regles: '1' }) }, 'Modifier les règles d’or')
+          : null) : null);
+    }
+    rendreRegles();
     const niveaux = boutonsNiveaux({
       etiquette: 'Niveau de participation',
       niveaux: NIVEAUX_PARTICIPATION,
@@ -228,6 +244,18 @@ export function afficher(conteneur, { params }) {
     difficultes.value = itv.difficultes || '';
     const resultat = h('textarea', { id: idRes, rows: 3, oninput: () => { itv.resultat = resultat.value; changement(); } });
     resultat.value = itv.resultat || '';
+    const idPer = idUnique('tper');
+    const idPost = idUnique('tpost');
+    const traitementPer = h('textarea', {
+      id: idPer, rows: 2, class: 'texte-extensible', placeholder: 'Ex. antibioprophylaxie',
+      oninput: () => { itv.traitementPer = traitementPer.value; changement(); },
+    });
+    traitementPer.value = itv.traitementPer || '';
+    const traitementPost = h('textarea', {
+      id: idPost, rows: 2, class: 'texte-extensible', placeholder: 'Ex. anticoagulation préventive',
+      oninput: () => { itv.traitementPost = traitementPost.value; changement(); },
+    });
+    traitementPost.value = itv.traitementPost || '';
 
     const zoneGestes = h('div');
     const resumeGestes = h('span', { class: 'facultatif' });
@@ -264,6 +292,7 @@ export function afficher(conteneur, { params }) {
           },
         }, 'Retirer') : null),
       recherche.element,
+      zoneRegles,
       niveaux.element,
       h('div', { class: 'champ' },
         h('label', { for: idDiag }, 'Diagnostic ou indication', h('span', { class: 'facultatif' }, ' (facultatif)')),
@@ -275,6 +304,13 @@ export function afficher(conteneur, { params }) {
           h('div', { class: 'champ' }, h('label', { for: idDiff }, 'Difficultés rencontrées'), difficultes,
             h('p', { class: 'rappel' }, RAPPEL_CONFIDENTIALITE)),
           h('div', { class: 'champ' }, h('label', { for: idRes }, 'Résultat et observations'), resultat,
+            h('p', { class: 'rappel' }, RAPPEL_CONFIDENTIALITE)))),
+      h('details', { class: 'repli', open: Boolean(itv.traitementPer || itv.traitementPost) },
+        h('summary', {}, 'Traitement particulier ', h('span', { class: 'facultatif' }, '(facultatif)')),
+        h('div', { class: 'repli-contenu' },
+          h('div', { class: 'champ' }, h('label', { for: idPer }, 'Traitement peropératoire'), traitementPer,
+            h('p', { class: 'rappel' }, RAPPEL_CONFIDENTIALITE)),
+          h('div', { class: 'champ' }, h('label', { for: idPost }, 'Traitement postopératoire'), traitementPost,
             h('p', { class: 'rappel' }, RAPPEL_CONFIDENTIALITE)))),
       h('details', { class: 'repli', open: itv.gestes.length > 0 },
         h('summary', {}, 'Gestes techniques', resumeGestes),
@@ -295,7 +331,10 @@ export function afficher(conteneur, { params }) {
             `Fiche ${formaterNumero('FIC', fiche.numero)} (${rubriquesRemplies(fiche)}/14)`)
           : itv.nom ? h('a', { class: 'bouton-lien', href: lienFiche(itv.nom, vue.fiches, id) }, '＋ Créer la fiche') : null,
         notes ? h('a', { class: 'bouton-lien', href: `#/notes?${new URLSearchParams({ intervention: itv.id })}` }, pluriel(notes, 'note')) : null,
-        h('a', { class: 'bouton-lien', href: `#/note?${new URLSearchParams({ intervention: itv.id })}` }, '＋ Ajouter une note')));
+        h('a', { class: 'bouton-lien', href: `#/note?${new URLSearchParams({ intervention: itv.id })}` }, '＋ Ajouter une note'),
+        itv.nom && !fiche?.reglesOr
+          ? h('a', { class: 'bouton-lien', href: lienFiche(itv.nom, vue.fiches, id, { regles: '1' }) }, '＋ Ajouter une règle d’or')
+          : null));
   }
 
   function blocGeste(itv, g, j, rerendre) {

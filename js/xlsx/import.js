@@ -36,7 +36,8 @@ function echec(erreurs) {
 
 /**
  * classeur : résultat de ouvrirClasseur.
- * Renvoie { erreurs, avertissements, jeu, resume, dateDebutLue }. jeu est null s'il y a une erreur.
+ * Renvoie { erreurs, avertissements, jeu, resume, dateDebutLue, champsAbsents }. jeu est null s'il y a une erreur.
+ * champsAbsents : { table: [champs] }, champs des colonnes que le classeur n'a pas (ex. { interventions: ['traitementPer'] }).
  */
 export async function importerClasseur(classeur, { maintenant = horodatage() } = {}) {
   const ctx = {
@@ -44,6 +45,8 @@ export async function importerClasseur(classeur, { maintenant = horodatage() } =
     avertissements: [],
     date1904: classeur.date1904,
     maintenant,
+    // Champs que le classeur n'a pas (colonnes ajoutées depuis) : la fusion garde ceux de l'app.
+    champsAbsents: {},
   };
 
   const nomRegistre = trouverOnglet(classeur.onglets, ONGLETS.registre.nom);
@@ -96,7 +99,7 @@ export async function importerClasseur(classeur, { maintenant = horodatage() } =
   const resume = {};
   for (const t of TABLES) resume[t] = jeu[t].length;
   // dateDebutLue : null si le classeur n'en a pas (la fusion garde alors celle de l'app).
-  return { erreurs: [], avertissements: ctx.avertissements, jeu, resume, dateDebutLue: dateDebut };
+  return { erreurs: [], avertissements: ctx.avertissements, jeu, resume, dateDebutLue: dateDebut, champsAbsents: ctx.champsAbsents };
 }
 
 function limiter(erreurs) {
@@ -152,6 +155,12 @@ function afficherBrut(v) {
   return String(v).slice(0, 40);
 }
 
+/** Table du jeu de données remplie par chaque onglet de saisie. */
+const TABLE_DE_L_ONGLET = new Map([
+  [ONGLETS.registre, 'interventions'], [ONGLETS.gestes, 'gestes'], [ONGLETS.fiches, 'fiches'],
+  [ONGLETS.notes, 'notes'], [ONGLETS.evaluations, 'evaluations'], [ONGLETS.stages, 'stages'],
+]);
+
 /**
  * Lit les lignes remplies d'un onglet de saisie.
  * Renvoie [{ ligne, numero, valeurs: { champ: valeur } }] ; vérifie les en-têtes et les numéros.
@@ -159,7 +168,7 @@ function afficherBrut(v) {
 function lireLignes(ctx, def, feuille) {
   // En-têtes : la ligne 1 doit être celle du modèle.
   const entetes = feuille.lignes.get(1) || new Map();
-  const attendues = [...Object.entries(def.entetes), ...def.colonnes.map((c) => [c.col, c.entete])];
+  const attendues = [...Object.entries(def.entetes), ...def.colonnes.filter((c) => !c.ajoutee).map((c) => [c.col, c.entete])];
   for (const [col, entete] of attendues) {
     const trouve = entetes.get(col);
     if (cleTexte(trouve) !== cleTexte(entete)) {
@@ -167,12 +176,30 @@ function lireLignes(ctx, def, feuille) {
       return [];
     }
   }
+  // Colonnes ajoutées depuis (version 1.4) : absentes d'un ancien classeur, elles sont lues comme vides.
+  // Un autre en-tête à leur place (colonne personnelle) : la colonne est ignorée, avec un avertissement.
+  const colonnes = def.colonnes.filter((c) => {
+    if (!c.ajoutee) return true;
+    const trouve = entetes.get(c.col);
+    if (cleTexte(trouve) === cleTexte(c.entete)) return true;
+    if (cleTexte(trouve) !== '') {
+      ctx.avertissements.push(`Onglet « ${def.nom} » : en colonne ${c.col}, l’en-tête « ${c.entete} » est attendu (trouvé : « ${afficherBrut(trouve)} ») : cette colonne n’est pas lue.`);
+    }
+    return false;
+  });
+  const absentes = def.colonnes.filter((c) => !colonnes.includes(c));
+  if (absentes.length) {
+    const table = TABLE_DE_L_ONGLET.get(def);
+    ctx.champsAbsents[table] = [...(ctx.champsAbsents[table] || []), ...absentes.map((c) => c.champ)];
+    const noms = absentes.map((c) => `« ${c.entete} »`).join(', ');
+    ctx.avertissements.push(`Onglet « ${def.nom} » : pas de colonne ${noms} (classeur d’avant la version 1.4 de l’app). Avec « Fusionner », ce que l’app a déjà dans ${absentes.length > 1 ? 'ces cases' : 'cette case'} est gardé.`);
+  }
   const resultat = [];
   const vus = new Map();
   const numeros = [...feuille.lignes.keys()].filter((n) => n > 1).sort((a, b) => a - b);
   for (const n of numeros) {
     const cellules = feuille.lignes.get(n);
-    const remplie = def.colonnes.some((c) => {
+    const remplie = colonnes.some((c) => {
       const v = cellules.get(c.col);
       return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '');
     });
@@ -189,7 +216,8 @@ function lireLignes(ctx, def, feuille) {
     vus.set(numero, n);
     const lieu = ou(def, n, numero);
     const valeurs = {};
-    for (const c of def.colonnes) {
+    for (const c of def.colonnes) if (!colonnes.includes(c)) valeurs[c.champ] = null;
+    for (const c of colonnes) {
       const v = cellules.get(c.col);
       if (v && typeof v === 'object' && v.erreur) {
         ctx.avertissements.push(`${lieu} : la cellule ${c.col}${n} contient une erreur (${v.erreur}), laissée vide.`);
@@ -285,6 +313,8 @@ function construireOperations(ctx, lignes, jeu) {
         diagnostic: v.diagnostic,
         difficultes: v.difficultes,
         resultat: v.resultat,
+        traitementPer: v.traitementPer ?? null,
+        traitementPost: v.traitementPost ?? null,
       }, ctx.maintenant));
     });
   }

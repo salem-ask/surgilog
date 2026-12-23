@@ -8,6 +8,8 @@ import { normaliser } from '../calculs/texte.js';
 /**
  * Chaque onglet de saisie : nom exact, type de numéro (colonne A) et colonnes de saisie.
  * type : 'date', 'texte', 'nombre', 'entier', 'lien' (étiquette « INT-000006 · 08/12/2026 · … »).
+ * ajoutee : colonne ajoutée après la première version du classeur ; un ancien classeur ne l'a pas
+ * (en-tête vide) et s'importe quand même, la colonne étant alors lue comme vide.
  */
 export const ONGLETS = Object.freeze({
   registre: {
@@ -29,6 +31,9 @@ export const ONGLETS = Object.freeze({
       { col: 'M', entete: 'Difficultés rencontrées', champ: 'difficultes', type: 'texte' },
       { col: 'N', entete: 'Résultat et observations', champ: 'resultat', type: 'texte' },
       { col: 'O', entete: 'Même opération que (facultatif)', champ: 'lien', type: 'lien' },
+      // Colonnes ajoutées en version 1.4, après les colonnes calculées P à T.
+      { col: 'U', entete: 'Traitement peropératoire', champ: 'traitementPer', type: 'texte', ajoutee: true },
+      { col: 'V', entete: 'Traitement postopératoire', champ: 'traitementPost', type: 'texte', ajoutee: true },
     ],
   },
   gestes: {
@@ -56,6 +61,8 @@ export const ONGLETS = Object.freeze({
         'Étapes opératoires', 'Gestes techniques importants', 'Complications possibles',
         'Surveillance postopératoire', 'Points essentiels à retenir', 'Références bibliographiques',
       ].map((entete, i) => ({ col: String.fromCharCode(67 + i), entete, champ: 'rubriques', rang: i, type: 'texte' })),
+      // Colonne ajoutée en version 1.4, après les colonnes calculées Q et R.
+      { col: 'S', entete: 'Règles d’or', champ: 'reglesOr', type: 'texte', ajoutee: true },
     ],
   },
   notes: {
