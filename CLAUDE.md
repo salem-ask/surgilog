@@ -31,12 +31,14 @@ js/
   donnees/   modele.js (constantes, numéros, listes), listes-defaut.js (onglet 09 Paramètres),
              enregistrements.js (jeu de données, compteurs), operations.js (vérifier/préparer une saisie),
              carnets.js (vérifier/préparer une évaluation, un stage, une note, une fiche ; suppression douce),
+             finances.js (lire un montant, vérifier/préparer une ligne d'argent),
              listes.js (ajouter, renommer, retirer, réordonner), sauvegarde.js (fichier JSON complet),
              fusion.js (import « Fusionner » / « Remplacer tout »),
              db.js + migrations.js (IndexedDB), depot.js (état en mémoire + écritures)
   calculs/   dates.js, texte.js, calculs.js (règles du classeur : contrôles, inventaire, périodes, bilans),
              competences.js (statut d'une évaluation, niveau actuel), stages.js (stage d'une date, statut),
-             rapport.js (choix de la période, contenu du rapport PDF), csv.js (export CSV du journal)
+             rapport.js (choix de la période, contenu du rapport PDF), csv.js (export CSV du journal),
+             finances.js (périodes, totaux par monnaie, répartitions, CSV des finances)
   outils/    uuid.js
   xlsx/      zip.js (lire/écrire un .xlsx), xml.js (petit lecteur XML), classeur.js (onglets, cellules),
              format.js (colonnes des onglets, comme build.py), import.js (classeur → jeu de données)
@@ -48,13 +50,13 @@ js/
              corriger (points à corriger), reglages, listes, sauvegarde, classeur (import/export),
              suivi (page à tuiles), inventaire, rapport (bilans et rapport PDF),
              competences (liste + page d'une compétence), evaluation (saisie), stages (liste + saisie),
-             notes (liste + saisie), fiches (liste + saisie) ;
+             notes (liste + saisie), fiches (liste + saisie), finances (bilan + liste, saisie) ;
              commun.js = aides partagées
   app.js     routeur (#/...), démarrage, protection du stockage
   installation.js  service worker, bandeau « Nouvelle version disponible », bouton « Installer »
 outils/sheet/   générateur et modèles du classeur (surgilog-modele.xlsx sert à l'export)
 outils/icones.js  refait les PNG à partir des SVG (Chromium de Playwright) : node outils/icones.js
-tests/unit/     node --test (calculs, saisie, carnets (évaluations, stages), notes-fiches (+ CSV), traitements-regles (version 1.4), suivi, import/export, sauvegarde, rapport, pwa)
+tests/unit/     node --test (calculs, saisie, carnets (évaluations, stages), notes-fiches (+ CSV), traitements-regles (version 1.4), finances (version 1.5), suivi, import/export, sauvegarde, rapport, pwa)
 tests/e2e/      Playwright, lancé lui aussi avec node --test (aides.js, parcours, hors-connexion, mise-a-jour)
 tests/outils/serveur.js  petit serveur de fichiers (option racine et préfixe /surgilog/)
 ```
@@ -64,28 +66,29 @@ Modules : ES modules (`"type": "module"`). Tout ce qui est dans `js/calculs/`, `
 ### Modèle de données
 
 Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, les sauvegardes et l'import :
-`operations, interventions, gestes, listes, fiches, notes, evaluations, stages` (tableaux) + `reglages` + `compteurs`.
+`operations, interventions, gestes, listes, fiches, notes, evaluations, stages, finances` (tableaux) + `reglages` + `compteurs`.
 
 - Chaque enregistrement : `id` (UUID), `creeLe`, `modifieLe`, `supprimeLe` (null ou date).
 - Opération : date, établissement, service, encadreur, urgence, type, anesthésie, durée (une fois par opération).
 - Intervention : `numero` (INT), `operationId`, `ordre` (0 = 1re ligne de l'opération), nom, niveau, diagnostic, difficultés, résultat, `traitementPer`, `traitementPost` (version 1.4, facultatifs). La spécialité n'est pas stockée : elle est déduite de la liste.
 - Fiche : intervention, 14 rubriques, `reglesOr` (version 1.4, texte libre facultatif).
 - Geste : `numero` (GES), `interventionId` (null si orphelin), `lienTexte` (étiquette d'origine du classeur pour un geste orphelin), geste, niveau, répétitions (vide = 1), maîtrise, encadreur, commentaires.
+- Finance (version 1.5) : `numero` (FIN), `date`, `precision` (Jour, Mois, Période), `fin` (Période seulement), `sorte` (Dépense, Reçu, Payé pour moi), `montant` (nombre), `monnaie` (CDF, USD), `approximatif`, `categorie`, `personne`, `interventionId` / `lienTexte`, `note`.
 - Les valeurs (établissement, niveau…) sont stockées en texte, comme dans le classeur.
 - Les niveaux de participation et de compétence sont fixes (`modele.js`) : les formules du classeur dépendent de leur ordre.
 
 ### Écrans
 
 - Navigation par l'adresse (`#/journal`, `#/operation/<id>`…), routes dans `js/app.js`.
-- Barre du bas : Accueil, Journal, + Nouvelle, **Suivi**, Réglages. Suivi (`#/suivi`) mène à Inventaire (`#/inventaire`), Bilans et rapport PDF (`#/rapport`), Compétences (`#/competences`), Stages (`#/stages`), Notes (`#/notes`), Fiches (`#/fiches`).
-- Adresses des carnets : `#/competence?nom=…` (page d'une compétence), `#/evaluation` (nouvelle, `?competence=…` la préremplit), `#/evaluation/<id>`, `#/stage`, `#/stage/<id>`, `#/notes?intervention=<id>` (notes d'une intervention), `#/note` (`?intervention=<id>` la relie), `#/note/<id>`, `#/fiche` (`?intervention=<nom>` : ouvre la fiche existante ou en commence une ; `&operation=<id>` ramène à l'opération), `#/fiche/<id>`.
+- Barre du bas : Accueil, Journal, + Nouvelle, **Suivi**, Réglages. Suivi (`#/suivi`) mène à Inventaire (`#/inventaire`), Bilans et rapport PDF (`#/rapport`), Compétences (`#/competences`), Stages (`#/stages`), Notes (`#/notes`), Fiches (`#/fiches`), Finances (`#/finances`).
+- Adresses des carnets : `#/competence?nom=…` (page d'une compétence), `#/evaluation` (nouvelle, `?competence=…` la préremplit), `#/evaluation/<id>`, `#/stage`, `#/stage/<id>`, `#/notes?intervention=<id>` (notes d'une intervention), `#/note` (`?intervention=<id>` la relie), `#/note/<id>`, `#/fiche` (`?intervention=<nom>` : ouvre la fiche existante ou en commence une ; `&operation=<id>` ramène à l'opération), `#/fiche/<id>`, `#/finances` (`?periode=mois&annee=…&mois=…`, `annee`, `stage&stage=<id>`, `toute` ; `?intervention=<id>` : les lignes d'une intervention), `#/finance` (`?sorte=…&intervention=<id>` depuis une opération : date, encadreur, intervention repris, retour à l'opération), `#/finance/<id>`.
 - Le routeur (`lireAdresse`, `js/app.js`) ne décode que le chemin : les paramètres sont lus par `URLSearchParams`, pour qu'un nom avec « & » ou « + » reste entier. Construire les adresses avec `new URLSearchParams({ … })`.
 - Le journal accepte des filtres dans l'adresse (`#/journal?intervention=…&annee=…&mois=…&etablissement=…&service=…&stage=…`, depuis l'inventaire ou les stages ; `stage` = id du stage ou `hors`) : ils remplacent les filtres en cours, l'année devient Du/Au, le bloc Filtres reste fermé (une ligne « Filtres : … · Effacer » les résume), puis l'adresse redevient `#/journal`.
 - Un écran exporte `afficher(conteneur, { params, requete })` et peut renvoyer `{ quitter, detruire, nonEnregistre }` (`quitter` peut demander confirmation avant de partir).
 - L'événement `surgilog:rafraichir` redessine l'écran courant ; `depot.surChangement` prévient après chaque écriture.
 - Pas d'attribut `style` (bloqué par la CSP) : tout passe par des classes dans `css/app.css`.
 - `html { scroll-padding-top }` : un message amené à l'écran (`scrollIntoView`) ne passe pas sous l'en-tête. Sur ordinateur, l'en-tête (z-index 35) passe au-dessus du menu de gauche (30) pour que le nom SURGILOG reste visible.
-- Table `meta` : `reglages`, `compteurs`, `appareil`, `saisie` (dernier lieu choisi), `brouillon` (saisie en cours d'une nouvelle opération), `sauvegarde` (date de la dernière sauvegarde, pour le rappel de l'accueil).
+- Table `meta` : `reglages`, `compteurs`, `appareil`, `saisie` (dernier lieu choisi), `brouillon` (saisie en cours d'une nouvelle opération), `sauvegarde` (date de la dernière sauvegarde, pour le rappel de l'accueil), `finances` (dernière monnaie choisie).
 - Renommer un élément de liste met à jour les enregistrements qui l'utilisent (`js/donnees/listes.js`).
 
 ### Sauvegarde JSON
@@ -93,7 +96,7 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Fichier `surgilog-sauvegarde-AAAA-MM-JJ.json` : `{ format: 'surgilog-sauvegarde', versionFormat, versionApp, versionBase, creeLe, avertissement, donnees }`, `donnees` = jeu de données complet, supprimés compris.
 - `lireSauvegarde` vérifie tout avant de restaurer : une seule erreur et rien n'est écrit. Seuls les champs prévus (`CHAMPS`) sont repris. Un fichier venant d'une version plus récente (format ou base) est refusé.
 - Restaurer = `remplacerTout` (une transaction). Les compteurs ne reculent jamais (`compteursMax`). Avant de remplacer un carnet non vide, l'app propose de télécharger les données actuelles.
-- Si la forme du fichier change : augmenter `VERSION_FORMAT` et savoir relire les anciennes versions. Version 2 (app 1.4) : traitements et règles d'or ; une sauvegarde de version 1 se relit (cases vides), une app plus ancienne refuse une sauvegarde de version 2 au lieu de perdre ces champs.
+- Si la forme du fichier change : augmenter `VERSION_FORMAT` et savoir relire les anciennes versions. Version 2 (app 1.4) : traitements et règles d'or ; une sauvegarde de version 1 se relit (cases vides), une app plus ancienne refuse une sauvegarde de version 2 au lieu de perdre ces champs. Version 3 (app 1.5) : finances. Une sauvegarde d'avant (sans finances) renvoie `absents` ; la restauration garde alors les finances et les deux listes de catégories de l'app (`garderAbsents`, `enregistrements.js`).
 
 ### Import du classeur (`#/reglages/classeur`)
 
@@ -101,6 +104,7 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Erreurs bloquantes (rien n'est écrit) : pas un zip, pas d'onglet Registre, en-tête différent, même numéro deux fois. Le reste = avertissements (« À vérifier »), la ligne est quand même importée.
 - Regroupement : une ligne dont la colonne O (« Même opération que ») pointe vers une autre rejoint son opération ; les champs d'opération viennent de la 1re ligne. Lien illisible ou introuvable = opération à part ; boucle coupée au plus petit numéro. Étiquette de lien = `INT-000006 · 08/12/2026 · nom` (les 10 premiers caractères suffisent).
 - Geste sans intervention trouvée : gardé avec `lienTexte`, à rattacher dans « Points à corriger ».
+- Onglet ajouté en version 1.5 : « 10 Finances » (`ajoute: true`) ; listes Y et Z de 09 Paramètres (catégories, `ajoutee: true` dans `LISTES`). Un classeur d'avant 1.5 (sans cet onglet ni ces colonnes) s'importe avec un avertissement ; `absents` les note, et « Remplacer tout » garde les finances et catégories de l'app (`preparerRemplacement(…, absents)`). Sorte et monnaie lues avec des synonymes (FC → CDF, $ → USD) ; montant arrondi (CDF entier, USD au cent).
 - Colonnes ajoutées en version 1.4 (`ajoutee: true` dans `format.js`), placées après les colonnes calculées pour ne rien décaler : U et V du registre (traitements), S des fiches (règles d'or). Un classeur d'avant 1.4 (en-tête vide) s'importe avec un avertissement ; le champ est noté dans `champsAbsents` et « Fusionner » garde alors ce que l'app avait (`preparerFusion(…, { champsAbsents })`). Un autre en-tête à cette place = avertissement, colonne non lue. `export-google-test.xlsx` reste à l'ancien format exprès (il teste ce cas).
 - Fusionner (`fusion.js`) : même numéro = la version du classeur remplace celle de l'app (l'`id` est gardé) ; nouveaux numéros ajoutés ; rien n'est supprimé (une opération vidée par la fusion est supprimée en douceur). Listes : valeurs manquantes ajoutées. Remplacer tout = le carnet devient le classeur (le nom de l'interne est gardé).
 - Avant d'écrire dans un carnet non vide, `confirmerRemplacement` (écran sauvegarde) propose de télécharger une copie.
@@ -109,7 +113,8 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 
 - Copie de `outils/sheet/surgilog-modele.xlsx` (chargé par `fetch`, chemin relatif) : seules les cases de saisie changent. Les fichiers de l'archive non modifiés sont recopiés octet pour octet ; dans un onglet modifié, seules les cellules des colonnes de saisie sont réécrites, en gardant leur style (dates en jj/mm/aaaa), le reste du XML est recopié tel quel. Textes en `inlineStr`.
 - Ligne = numéro + 1. Une ligne par intervention : date et champs d'opération répétés, durée seulement sur la 1re ligne (ordre 0), les suivantes ont en colonne O l'étiquette de la 1re (`etiquetteIntervention`, même forme que la colonne X de 09 Paramètres). Supprimés non exportés (ligne vide).
-- 09 Paramètres : les 12 listes modifiables (et F, G, J) réécrites sur toute leur hauteur ; niveaux fixes (M, P) et mois (R) laissés tels quels ; date de début en U2.
+- 10 Finances : une ligne par numéro FIN (« Oui » pour un montant approximatif).
+- 09 Paramètres : les 14 listes modifiables (et F, G, J) réécrites sur toute leur hauteur ; niveaux fixes (M, P) et mois (R) laissés tels quels ; date de début en U2.
 - Refus avant tout (`verifierExport`) : numéro au-delà de la capacité, liste trop longue, texte de plus de 32 767 caractères.
 - Tests (`tests/unit/export.test.js`) : aller-retour sur les trois fichiers, fichiers non modifiés identiques, rien d'autre que les cases de saisie ne change.
 
@@ -149,6 +154,17 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 - Règles d'or (nom choisi par l'utilisateur) : texte libre de la fiche de l'intervention, écrit comme la personne veut ; **jamais obligatoire, rien à cocher ni à valider**. Carte « ★ Règles d'or (facultatif) » en haut de la fiche. Une fiche qui n'a que des règles d'or n'est pas « vide ».
 - Affichage : quand l'intervention est choisie dans une opération, encadré jaune « ★ Règles d'or » sous son nom (`reglesOrDe`, `carnets.js` ; zone `aria-live`), simple rappel. En modification : lien « Modifier les règles d'or ». Dans « Fiche et notes » : « ＋ Ajouter une règle d'or » si la fiche n'en a pas. Ces liens ouvrent la fiche avec `regles=1` (la case reçoit le focus) puis ramènent à l'opération.
 
+### Finances (version 1.5, `#/finances`)
+
+- Trois sortes : « J’ai dépensé » (Dépense), « J’ai reçu » (Reçu), « Payé pour moi » (payé par un encadreur ou un autre : **compté à part**, ni dans les dépenses ni dans le solde). Solde = reçu − dépensé ; coût réel de la formation = dépensé + payé pour moi.
+- Deux monnaies, **jamais converties** : chaque total garde CDF et USD (« 12 000 CDF + 490 USD »). CDF sans centimes, USD au cent (`lireMontant`, `finances.js` des données : « 45 000 », « 45.000 » = 45 000 CDF, « 12,50 »). Sommes en centièmes entiers. La dernière monnaie choisie est retenue (`meta.finances`).
+- Dates : un jour (Aujourd’hui / Hier), un mois, ou plusieurs mois (de tel mois à tel mois). « Montant approximatif » = estimation, marquée « ≈ » partout (lignes, totaux), à remplacer plus tard. Une ligne d'un jour ou d'un mois compte dans ce jour, ce mois et son stage (le 15 pour un mois) ; une ligne sur plusieurs mois ne compte que dans une période qui la contient tout entière (jamais répartie entre les mois, aucun stage) ; sinon elle est signalée à part (« aCheval »).
+- Saisie : 3 gros boutons de sorte, montant (seul obligatoire avec la sorte, la monnaie et la date), catégorie (deux listes : « Catégories de dépenses » pour Dépense et Payé pour moi, « Catégories d’argent reçu » ; renommer une catégorie ne change que les lignes de sa sorte), personne (liste des encadreurs : « Reçu de », « Payé par »), intervention liée, note + rappel. Date future = avertissement. « Enregistrer et ajouter une autre » garde sorte, monnaie, catégorie et date. Numéros FIN (5000 au plus).
+- Écran : période (mois en cours par défaut, année, stage, toute la formation ; gardée dans l'adresse), 4 tuiles (dépensé, reçu, solde, payé pour moi), coût réel, répartitions (catégories, mois par mois, personnes, stages), liste avec recherche et filtre par sorte (« À compléter » pour une ligne incomplète, jamais comptée), export CSV (`surgilog-finances-AAAA-MM-JJ.csv`, même avertissement que la sauvegarde), « Imprimer ou enregistrer en PDF » (bilan financier, `window.print()`).
+- Accueil : ligne « Finances ce mois-ci » (s'il y a des lignes) ; Suivi : tuile Finances ; opération : bloc « Argent » sous chaque intervention enregistrée (« N lignes d’argent », « ＋ Argent reçu », « ＋ Dépense », « ＋ Payé pour moi »).
+- **Confidentialité : les finances ne vont jamais dans le bilan de formation (rapport PDF).** `construireVue` ne les contient pas ; un test le vérifie (`finances.test.js`).
+- Base : migration 2 (table `finances`, catégories par défaut si la liste est vide). Vérifié : un carnet 1.4 passe en 1.5 sans rien perdre.
+
 ### Rapport PDF (`#/rapport`)
 
 - Pas de bibliothèque PDF : l'écran affiche le rapport en HTML, le bouton appelle `window.print()` et la personne choisit « Enregistrer au format PDF ». `document.title` (« SURGILOG – Bilan … ») sert de nom de fichier proposé.
@@ -172,10 +188,10 @@ Un « jeu de données » (`enregistrements.js`) a la même forme dans la base, l
 ### Tests d'écran (`npm run test:ecrans`)
 
 - Chromium de Playwright, téléphone Pixel 7 et ordinateur 1280 × 800, app servie sous `/surgilog/` comme GitHub Pages. Le navigateur passe par un proxy fermé (seul localhost répond) ; requêtes extérieures et erreurs de console font échouer le test.
-- `parcours` : saisie d'une opération par l'écran, rechargement, tous les écrans sans débordement horizontal, Suivi → Inventaire → journal filtré, une évaluation saisie (EVA-00001, page de la compétence), un stage saisi (STG-001, en cours) → journal filtré sur le stage, depuis l'intervention : fiche (FIC-001) puis note (NOT-00001) et retour à l'opération, règle d'or écrite depuis l'opération puis rappelée dans une nouvelle opération, traitement → mention dans le journal, détail du rapport (et case décochée), export CSV du journal (fichier relu, avec le traitement).
+- `parcours` : saisie d'une opération par l'écran, rechargement, tous les écrans sans débordement horizontal, Suivi → Inventaire → journal filtré, une évaluation saisie (EVA-00001, page de la compétence), un stage saisi (STG-001, en cours) → journal filtré sur le stage, depuis l'intervention : fiche (FIC-001) puis note (NOT-00001) et retour à l'opération, règle d'or écrite depuis l'opération puis rappelée dans une nouvelle opération, traitement → mention dans le journal, détail du rapport (et case décochée), export CSV du journal (fichier relu, avec le traitement), argent reçu depuis l'intervention (FIN-00001), dépense estimée sur un mois, tuiles, CSV des finances, rapport sans aucune finance.
 - Dans le journal, chercher une intervention par `.operation-titre` (le menu de filtre « Intervention » contient aussi son nom).
-- `hors-connexion` : conditions d'installation (CDP `Page.getInstallabilityErrors`), puis sans réseau : saisie, journal, export du classeur, sauvegarde, rapport, export CSV, écrans Notes et Fiches.
-- `mise-a-jour` : copie de l'app dans un dossier temporaire, nouvelle version 9.9.9 avec une migration n° 2 d'essai, bandeau dans les deux onglets, mise à jour, brouillon et opérations retrouvés, base en version 2, ancien cache effacé.
+- `hors-connexion` : conditions d'installation (CDP `Page.getInstallabilityErrors`), puis sans réseau : saisie, journal, export du classeur, sauvegarde, rapport, export CSV, écrans Notes et Fiches, une dépense notée.
+- `mise-a-jour` : copie de l'app dans un dossier temporaire, nouvelle version 9.9.9 avec une migration d'essai (n° `VERSION_BASE + 1`), bandeau dans les deux onglets, mise à jour, brouillon et opérations retrouvés, base passée à la version suivante, ancien cache effacé.
 - Sans Playwright installé, ces tests sont ignorés (pas d'échec).
 
 ## Commandes
@@ -217,3 +233,4 @@ Plan validé par l'utilisateur le 19/12/2026, avec trois choix :
 - Plan V2 terminé. Plus tard : comptes et synchronisation (ne pas commencer sans l'accord de l'utilisateur).
 - [x] Version 1.4 (demandée le 23/12/2026) : traitement particulier per et postopératoire (facultatif), règles d'or dans la fiche (texte libre, rappel quand on choisit l'intervention, jamais obligatoire), détail des interventions dans le PDF (case cochée d'office). « Go » le 24/12/2026, en ligne (1.4.0), vérifiée sur Pixel 7 simulé : cache `surgilog-1.4.0`, conditions d'installation OK, sans connexion : saisie, journal, évaluation, stage, fiche et note, règle d'or depuis l'opération puis rappelée dans une nouvelle opération, traitement (journal, CSV, détail du bilan), case « détail » décochée ; aucune erreur ni requête extérieure.
 - Dans le PDF : notes et fiches seulement en nombres, jamais leur contenu (ni les règles d'or).
+- [x] Version 1.5 (demandée en décembre 2026) : finances (dépenses, argent reçu, payé pour moi ; CDF et USD jamais convertis ; estimations « ≈ » d'un mois ou de plusieurs mois pour les dépenses passées). « Construis et met directement en ligne » : go donné d'avance.

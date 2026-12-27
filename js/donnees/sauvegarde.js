@@ -12,7 +12,12 @@ import { horodatage } from '../outils/uuid.js';
 export const FORMAT_SAUVEGARDE = 'surgilog-sauvegarde';
 // Version 2 (app 1.4) : traitements per et postopératoires, règles d'or des fiches.
 // Une sauvegarde de version 1 se relit telle quelle (ces champs sont alors vides).
-export const VERSION_FORMAT = 2;
+// Version 3 (app 1.5) : finances et listes de leurs catégories. Une sauvegarde plus ancienne n'en a pas :
+// à la restauration, l'app garde les siennes (tablesAbsentes, listesAbsentes).
+export const VERSION_FORMAT = 3;
+
+/** Ce qu'une sauvegarde d'avant la version 3 ne contient pas. */
+export const ABSENTS_AVANT_V3 = Object.freeze({ tables: ['finances'], listes: ['categoriesDepenses', 'categoriesRecus'] });
 
 /** Taille maximale acceptée pour un fichier de sauvegarde (le carnet complet pèse quelques Mo). */
 export const TAILLE_MAX_SAUVEGARDE = 50 * 1024 * 1024;
@@ -59,6 +64,7 @@ const TYPES = {
   notes: { numero: 'NOT', date: 'date', interventionId: 'id' },
   evaluations: { numero: 'EVA', date: 'date' },
   stages: { numero: 'STG', debut: 'date', fin: 'date' },
+  finances: { numero: 'FIN', date: 'date', fin: 'date', montant: 'nombre', approximatif: 'booleen', interventionId: 'id' },
 };
 
 const NOM_TABLE = {
@@ -70,6 +76,7 @@ const NOM_TABLE = {
   notes: 'notes',
   evaluations: 'évaluations',
   stages: 'stages',
+  finances: 'finances',
 };
 
 const estObjet = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -85,6 +92,7 @@ function verifierValeur(type, v) {
     case 'date': return estDateIso(v) ? null : 'date invalide';
     case 'nombre': return typeof v === 'number' && Number.isFinite(v) ? null : 'nombre invalide';
     case 'entier': return Number.isInteger(v) ? null : 'nombre entier attendu';
+    case 'booleen': return typeof v === 'boolean' ? null : 'oui ou non attendu';
     case 'id': return typeof v === 'string' && v ? null : 'lien invalide';
     case 'rubriques':
       return Array.isArray(v) && v.every(estTexteOuNull) ? null : 'rubriques invalides';
@@ -124,8 +132,13 @@ export function lireSauvegarde(texte, { versionBase = null } = {}) {
   const d = s.donnees;
   if (!estObjet(d)) return echec('Cette sauvegarde est incomplète : les données sont absentes.');
 
+  const ancienne = s.versionFormat < 3;
   const jeu = {};
   for (const t of TABLES) {
+    if (ancienne && ABSENTS_AVANT_V3.tables.includes(t) && d[t] === undefined) {
+      jeu[t] = [];
+      continue;
+    }
     if (!Array.isArray(d[t])) {
       erreurs.push(`Partie manquante ou abîmée : ${NOM_TABLE[t]}.`);
       jeu[t] = [];
@@ -161,6 +174,8 @@ export function lireSauvegarde(texte, { versionBase = null } = {}) {
     erreurs: [],
     avertissements,
     jeu,
+    // Sauvegarde d'avant les finances : à la restauration, l'app garde ses finances et leurs catégories.
+    absents: ancienne ? { tables: [...ABSENTS_AVANT_V3.tables], listes: [...ABSENTS_AVANT_V3.listes] } : { tables: [], listes: [] },
     infos: {
       creeLe: estHorodatage(s.creeLe) ? s.creeLe : null,
       versionApp: typeof s.versionApp === 'string' ? s.versionApp : null,

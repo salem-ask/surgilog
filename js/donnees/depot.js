@@ -15,6 +15,7 @@ export const etat = {
   notes: new Map(),
   evaluations: new Map(),
   stages: new Map(),
+  finances: new Map(),
   reglages: reglagesParDefaut(),
   compteurs: compteursVides(),
   meta: {},

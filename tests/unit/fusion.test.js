@@ -31,7 +31,7 @@ test('fusion dans un carnet vide : tout est ajouté', async () => {
   assert.equal(opDe(jeu, 7), opDe(jeu, 6));
   assert.equal(jeu.gestes.find((g) => g.numero === 1).interventionId, itv(jeu, 2).id);
   assert.equal(jeu.notes[0].interventionId, itv(jeu, 2).id);
-  assert.deepEqual(jeu.compteurs, { INT: 8, GES: 5, FIC: 1, NOT: 1, EVA: 4, STG: 1 });
+  assert.deepEqual(jeu.compteurs, { INT: 8, GES: 5, FIC: 1, NOT: 1, EVA: 4, STG: 1, FIN: 0 });
 });
 
 test('fusion du même classeur une 2e fois : rien ne change', async () => {

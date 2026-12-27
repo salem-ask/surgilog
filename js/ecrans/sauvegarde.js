@@ -5,7 +5,7 @@ import {
   creerSauvegarde, texteSauvegarde, lireSauvegarde, nomFichierSauvegarde, resumeJeu, carnetVide,
   AVERTISSEMENT_SAUVEGARDE, TAILLE_MAX_SAUVEGARDE, NOM_TABLE,
 } from '../donnees/sauvegarde.js';
-import { TABLES } from '../donnees/enregistrements.js';
+import { TABLES, garderAbsents } from '../donnees/enregistrements.js';
 import { VERSION_BASE } from '../donnees/migrations.js';
 import { aujourdhui, versFr, ecartJours } from '../calculs/dates.js';
 import { horodatage } from '../outils/uuid.js';
@@ -159,6 +159,9 @@ function carteRestaurer() {
     if (ra.tables.interventions > rf.tables.interventions) {
       alertes.unshift(`La sauvegarde contient moins d’interventions que l’application (${nombre(rf.tables.interventions)} contre ${nombre(ra.tables.interventions)}) : celles ajoutées depuis seront perdues.`);
     }
+    if (lu.absents.tables.includes('finances')) {
+      alertes.push(`Cette sauvegarde date d’avant les finances (version 1.5) : tes finances actuelles${ra.tables.finances ? ` (${pluriel(ra.tables.finances, 'ligne')})` : ''} et leurs catégories sont gardées.`);
+    }
     remplacer(zone,
       h('h3', {}, 'Contenu de la sauvegarde'),
       h('p', {}, h('strong', {}, nomFichier)),
@@ -181,7 +184,8 @@ function carteRestaurer() {
     });
     if (!ok) return;
     try {
-      await remplacerTout(lu.jeu);
+      // Sauvegarde plus ancienne : ce qu'elle ne contient pas (finances…) reste comme dans l'app.
+      await remplacerTout(garderAbsents(jeuActuel(), lu.jeu, lu.absents));
       // Le carnet restauré est sauvegardé à la date du fichier.
       const derniere = lireMeta('sauvegarde');
       if (lu.infos.creeLe && !(derniere && derniere.le && derniere.le > lu.infos.creeLe)) {

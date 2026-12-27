@@ -50,6 +50,7 @@ function forme(jeu) {
     fiches: actifs(jeu.fiches).map(sansTech).sort(parNumero),
     evaluations: actifs(jeu.evaluations).map(sansTech).sort(parNumero),
     stages: actifs(jeu.stages).map(sansTech).sort(parNumero),
+    finances: actifs(jeu.finances).map((f) => ({ ...sansTech(f), interventionId: numeroIntervention.get(f.interventionId) ?? null })).sort(parNumero),
     dateDebut: jeu.reglages.dateDebut,
     compteurs: jeu.compteurs,
   };
@@ -103,6 +104,18 @@ function carnetApp() {
   jeu.evaluations.push(n({ numero: 1, competence: 'Sutures', niveau: 'Observé', date: '2026-12-01', encadreur: null, commentaires: null }));
   jeu.stages.push(n({ numero: 1, etablissement: 'TEST Hôpital A', service: 'TEST Service 1', specialite: null, encadreur: null,
     debut: '2026-11-01', fin: null, objectifs: null, bilan: null }));
+  // Finances : un jour lié à une intervention, un mois estimé, une période estimée, une ligne supprimée.
+  const fin = (champs) => n({ precision: 'Jour', fin: null, approximatif: false, categorie: null, personne: null,
+    interventionId: null, lienTexte: null, note: null, ...champs });
+  jeu.finances.push(
+    fin({ numero: 1, date: '2026-12-10', sorte: 'Reçu', montant: 20, monnaie: 'USD', categorie: 'Après une intervention',
+      personne: 'TEST Dr B', interventionId: i1.id, note: 'TEST = merci' }),
+    fin({ numero: 2, date: '2026-12-10', sorte: 'Dépense', montant: 5000, monnaie: 'CDF', categorie: 'Transport' }),
+    fin({ numero: 3, date: '2026-10-01', precision: 'Mois', sorte: 'Payé pour moi', montant: 12.5, monnaie: 'USD', approximatif: true }),
+    { ...fin({ numero: 4, date: '2026-12-11', sorte: 'Dépense', montant: 1, monnaie: 'USD' }), supprimeLe: MAINTENANT },
+    fin({ numero: 5, date: '2026-01-01', precision: 'Période', fin: '2026-11-30', sorte: 'Dépense', montant: 300, monnaie: 'USD',
+      approximatif: true, categorie: 'Logement', lienTexte: 'INT-000099 · 01/01/2026 · Inconnue' }),
+  );
   // Listes : une ajoutée (avec spécialité et objectif), des retirées, un ordre changé.
   jeu.listes.push(n({ liste: 'etablissements', valeur: 'TEST Hôpital A', ordre: 0, specialite: null, objectif: null, categorie: null }));
   jeu.listes.push(n({ liste: 'interventions', valeur: 'TEST nouvelle intervention', ordre: 1000, specialite: 'Urologie', objectif: 12, categorie: null }));
@@ -134,6 +147,18 @@ test('aller-retour : carnet saisi dans l’app (opération à plusieurs interven
   assert.equal(reg.cellules.get('A7'), 'INT-000006');
   assert.equal(etiquetteIntervention(3, '2026-12-10', 'Laparotomie exploratrice'), lien);
   assert.equal(etiquetteIntervention(9, null, null), 'INT-000009 ·  · ');
+
+  // Finances : « Oui » pour une estimation, montant en nombre, ligne supprimée laissée vide.
+  const fin = await (await ouvrirClasseur(octets)).lireOnglet(ONGLETS.finances.nom);
+  assert.equal(fin.cellules.get('E2'), 'Reçu');
+  assert.equal(fin.cellules.get('K2'), lien);
+  assert.equal(fin.cellules.get('F4'), 12.5);
+  assert.equal(fin.cellules.get('H4'), 'Oui');
+  assert.equal(fin.cellules.get('H2'), undefined);
+  assert.equal(fin.cellules.get('E5'), undefined);
+  assert.equal(fin.cellules.get('A5'), 'FIN-00004');
+  assert.equal(fin.cellules.get('C6'), 'Période');
+  assert.equal(fin.cellules.get('D6'), 46356);
   assert.equal(nomFichierClasseur('2026-12-19'), 'surgilog-classeur-2026-12-19.xlsx');
 });
 

@@ -51,7 +51,8 @@ function carteExporter() {
   const r = resumeJeu(jeuActuel());
   const autres = [
     [r.tables.fiches, 'fiche'], [r.tables.notes, 'note'], [r.tables.evaluations, 'évaluation'], [r.tables.stages, 'stage'],
-  ].filter(([n]) => n).map(([n, mot]) => pluriel(n, mot));
+    [r.tables.finances, 'ligne de finances', 'lignes de finances'],
+  ].filter(([n]) => n).map(([n, mot, mots]) => pluriel(n, mot, mots));
 
   const bouton = h('button', { type: 'button', class: 'bouton bouton-principal bouton-plein' }, 'Télécharger le classeur (.xlsx)');
   bouton.addEventListener('click', async () => {
@@ -134,6 +135,7 @@ function carteImporter() {
         h('section', { class: 'choix-import' },
           h('h4', {}, 'Remplacer tout'),
           h('p', {}, `Le carnet devient exactement le classeur. Les ${pluriel(ra.tables.interventions, 'intervention')} de l’app aujourd’hui sont effacées et remplacées par les ${nombre(rc.tables.interventions)} du classeur.`),
+          r.absents?.tables.includes('finances') ? h('p', { class: 'discret' }, 'Le classeur n’a pas d’onglet Finances : tes finances restent comme dans l’app.') : null,
           h('button', { type: 'button', class: 'bouton bouton-danger bouton-plein', onclick: () => remplacerCarnet(r) }, 'Remplacer tout')),
         h('button', { type: 'button', class: 'bouton bouton-lien', onclick: () => remplacer(zone) }, 'Annuler'));
 
@@ -142,9 +144,6 @@ function carteImporter() {
       h('p', {}, h('strong', {}, nomFichier)),
       rc.debut ? h('p', { class: 'discret' }, `Interventions du ${versFr(rc.debut)} au ${versFr(rc.fin)}.`) : null,
       comparaison(rc, ra, 'Classeur'),
-      (rc.tables.fiches || rc.tables.notes || rc.tables.evaluations || rc.tables.stages)
-        ? h('p', { class: 'aide' }, 'Les fiches, notes, compétences et stages sont gardés et seront réexportés dans le classeur ; leurs écrans arrivent dans une prochaine version.')
-        : null,
       blocAvertissements(r.avertissements),
       choix);
   }
@@ -169,7 +168,7 @@ function carteImporter() {
       surEchecCopie: () => remplacer(zone, message('erreur', 'Tes données actuelles n’ont pas pu être téléchargées', ['L’import n’a pas été fait. Rien n’a été modifié.'])),
     });
     if (!ok) return;
-    const jeu = preparerRemplacement(jeuActuel(), r.jeu);
+    const jeu = preparerRemplacement(jeuActuel(), r.jeu, r.absents);
     await ecrireEtPartir(jeu, `Classeur importé : ${pluriel(r.resume.interventions, 'intervention')}.`);
   }
 

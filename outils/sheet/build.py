@@ -77,6 +77,13 @@ TYPES = ["Chirurgie ouverte", "Cœlioscopie", "Cœlioscopie convertie", "Endosco
 URGENCE = ["Programmée", "Urgence"]
 ANESTH = ["Générale", "Rachianesthésie", "Péridurale", "Bloc locorégional", "Locale", "Sédation"]
 STATUTS = ["À réviser", "En cours", "Maîtrisé"]
+# version 1.5 de l'app : finances (onglet 10 Finances, catégories en colonnes Y et Z de 09 Paramètres)
+CAT_DEPENSES = ["Transport", "Repas", "Logement", "Matériel et tenue", "Livres et cours", "Frais académiques",
+                "Téléphone et internet", "Santé", "Autre"]
+CAT_RECUS = ["Après une intervention", "Indemnité de stage", "Bourse", "Salaire", "Aide ou cadeau", "Autre"]
+SORTES_FIN = ["Dépense", "Reçu", "Payé pour moi"]
+MONNAIES_FIN = ["CDF", "USD"]
+PRECISIONS_FIN = ["Jour", "Mois", "Période"]
 MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre",
         "Octobre", "Novembre", "Décembre"]
 SPECIALITES = ["Chirurgie générale", "Chirurgie viscérale et digestive", "Urologie",
@@ -227,10 +234,11 @@ ws6 = wb.create_sheet("06 Stages et services")
 ws7 = wb.create_sheet("07 Inventaire chirurgical")
 ws8 = wb.create_sheet("08 Bilan et rapports")
 ws9 = wb.create_sheet("09 Paramètres")
+ws10 = wb.create_sheet("10 Finances")  # ajouté en version 1.5 de l'app, après les autres pour ne rien décaler
 TAB_SAISIE, TAB_CONSULT, TAB_REGLAGE = NAVY, "8DB4E2", "9AA3AD"  # à remplir / à consulter / réglages
 for ws, color in ((ws0, TAB_CONSULT), (ws1, TAB_SAISIE), (ws2, TAB_SAISIE), (ws3, TAB_SAISIE),
                   (ws4, TAB_SAISIE), (ws5, TAB_SAISIE), (ws6, TAB_REGLAGE), (ws7, TAB_CONSULT),
-                  (ws8, TAB_CONSULT), (ws9, TAB_REGLAGE)):
+                  (ws8, TAB_CONSULT), (ws9, TAB_REGLAGE), (ws10, TAB_SAISIE)):
     ws.sheet_properties.tabColor = color
 
 # ================================================================ 09 Paramètres
@@ -244,7 +252,9 @@ pcols = [("A", "Établissements", 190), ("B", "Services", 170), ("C", "Encadreur
          ("O", "Types d'anesthésie", 150), ("P", "Niveaux de compétence", 190),
          ("Q", "Statuts des notes", 120), ("R", "Mois", 100), ("S", None, 18),
          ("T", "Réglages", 320), ("U", "Valeur", 110), ("V", None, 18),
-         ("W", "Années (automatique)", 120), ("X", "Interventions enregistrées (automatique)", 380)]
+         ("W", "Années (automatique)", 120), ("X", "Interventions enregistrées (automatique)", 380),
+         # ajoutées en version 1.5 de l'app (finances), après les colonnes automatiques
+         ("Y", "Catégories de dépenses", 190), ("Z", "Catégories d’argent reçu", 190)]
 for letter, title, px in pcols:
     width(ws, letter, px)
     if title:
@@ -279,6 +289,8 @@ put_col("O", ANESTH)
 put_col("P", COMP_LEVELS)
 put_col("Q", STATUTS)
 put_col("R", MOIS)
+put_col("Y", CAT_DEPENSES)
+put_col("Z", CAT_RECUS)
 ws["T2"], ws["U2"] = "Date de début de formation", dtm.date(2026, 1, 1)
 ws["U2"].number_format = DATE_FMT
 ws["U2"].fill = fill("FFFFFF")
@@ -290,7 +302,8 @@ guide = ["Mode d'emploi",
          "Ne renomme ni ne déplace les niveaux de participation et les niveaux de compétence : "
          "les calculs s'appuient sur eux.",
          "Pour retirer un élément déjà utilisé dans le registre, corrige d'abord les lignes concernées.",
-         "Les colonnes W et X sont calculées automatiquement : ne les modifie pas."]
+         "Les colonnes W et X sont calculées automatiquement : ne les modifie pas.",
+         "Colonnes Y et Z : catégories de l'onglet 10 Finances (dépenses, argent reçu)."]
 for i, line in enumerate(guide):
     c = ws[f"T{4 + i}"]
     c.value = line
@@ -833,6 +846,7 @@ SOMMAIRE = [
         (ws4, "Ce que tu as appris : cours, lectures, conseils d'un encadreur."),
         (ws5, "Quand un encadreur évalue une de tes compétences."),
         (ws3, "Facultatif : ta bibliothèque de fiches techniques, une par intervention."),
+        (ws10, "Facultatif : tes dépenses, l'argent reçu et ce qu'on paie pour toi (CDF et USD)."),
     ]),
     ("Une seule fois, au début", TAB_REGLAGE, "FFFFFF", [
         (ws9, "Tes hôpitaux, services et encadreurs : ils apparaîtront ensuite dans les menus."),
@@ -993,6 +1007,37 @@ chart("bar", "Interventions par spécialité", Reference(ws, min_col=2, min_row=
 chart("col", "Interventions par mois", Reference(ws, min_col=2, min_row=o(42), max_row=o(53)),
       Reference(ws, min_col=3, min_row=o(42), max_row=o(53)), f"F{o(40)}", horizontal=False)
 
+# ================================================================ 10 Finances
+ws = ws10
+cols10 = [("A", "ID finance", 95, "id"), ("B", "Date", 92, "date"), ("C", "Précision de la date", 110, "text"),
+          ("D", "Jusqu’au (période)", 100, "date"), ("E", "Sorte", 120, "text"), ("F", "Montant", 100, "num"),
+          ("G", "Monnaie", 80, "text"), ("H", "Montant approximatif", 105, "text"), ("I", "Catégorie", 180, "text"),
+          ("J", "Personne", 170, "text"), ("K", "Intervention liée (facultatif)", 300, "text"),
+          ("L", "Note", 270, "long")]
+NFIN = 20 if SMALL else 5000
+data_sheet(ws, cols10, NFIN, "FIN-", 5)
+L10 = NFIN + 1
+dv_date(ws, f"B2:B{L10}")
+dv_date(ws, f"D2:D{L10}")
+dv_list(ws, f"C2:C{L10}", '"%s"' % ",".join(PRECISIONS_FIN),
+        "Jour (vide = jour) ; Mois : la date est le 1er du mois ; Période : de la date à « Jusqu’au ».")
+dv_list(ws, f"E2:E{L10}", '"%s"' % ",".join(SORTES_FIN),
+        "Payé pour moi : ce qu'un encadreur ou un autre a payé pour toi. Compté à part, pas dans le solde.")
+dv_list(ws, f"G2:G{L10}", '"%s"' % ",".join(MONNAIES_FIN), "CDF sans centimes, USD avec. Jamais convertis.")
+dv_list(ws, f"H2:H{L10}", '"Oui"', "Oui si le montant est une estimation.")
+dv_list(ws, f"J2:J{L10}", pref("C", 500), strict=False)
+dv_list(ws, f"K2:K{L10}", f"{P}!$X$2:$X$5001", "Facultatif : relie la ligne à une intervention du registre.")
+dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True, showErrorMessage=True,
+                    errorStyle="stop", errorTitle="Montant attendu", error="Saisis un montant plus grand que 0.")
+ws.add_data_validation(dv)
+dv.add(f"F2:F{L10}")
+cf_eq(ws, f"E2:E{L10}", "Reçu", "D7EFDF", "1E6B34")
+cf_eq(ws, f"E2:E{L10}", "Payé pour moi", "DCE8F5")
+cf_formula(ws, f"B2:B{L10}", 'AND(LEN($C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2)>0,B2="")', "FBE3E3")
+cf_formula(ws, f"E2:G{L10}", 'AND(LEN($B2&$C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2)>0,E2="")', "FBE3E3")
+cf_formula(ws, f"D2:D{L10}", 'AND($C2="Période",D2="")', "FBE3E3")
+cf_formula(ws, f"A2:A{L10}", f"COUNTIF($A$2:$A${L10},$A2)>1", "F8D7DA", "8A1C1C", bold=True)
+
 # ================================================================ données de test
 if TEST:
     d = dtm.date
@@ -1048,6 +1093,17 @@ if TEST:
         ws5[f"B{r}"], ws5[f"D{r}"], ws5[f"E{r}"], ws5[f"F{r}"] = b, dd, e, f
     ws6["B2"], ws6["C2"], ws6["D2"], ws6["E2"] = "TEST Hôpital A", "TEST Service 1", "Chirurgie générale", "TEST Dr Encadreur"
     ws6["F2"], ws6["G2"] = d(2026, 11, 1), d(2026, 12, 31)
+    fin = [(d(2026, 12, 8), "Jour", None, "Reçu", 20, "USD", None, "Après une intervention", "TEST Dr Encadreur",
+            "INT-000006 · 08/12/2026 · Laparotomie pour péritonite", "TEST"),
+           (d(2026, 12, 8), "Jour", None, "Dépense", 5000, "CDF", None, "Transport", None, None, "TEST taxi"),
+           (d(2026, 12, 8), "Jour", None, "Payé pour moi", 10, "USD", None, "Repas", "TEST Dr Encadreur", None, None),
+           (d(2026, 10, 1), "Mois", None, "Dépense", 40, "USD", "Oui", "Transport", None, None, "TEST estimation"),
+           (d(2026, 1, 1), "Période", d(2026, 11, 30), "Dépense", 300, "USD", "Oui", "Logement", None, None,
+            "TEST estimation sur plusieurs mois")]
+    for i, ligne in enumerate(fin):
+        for col, v in zip("BCDEFGHIJKL", ligne):
+            if v is not None:
+                ws10[f"{col}{2 + i}"] = v
 
 if TEST and "--test-liens" in sys.argv:
     extra = [(dtm.date(2026, 12, 8), "Salpingectomie pour grossesse extra-utérine", "Observation", None,

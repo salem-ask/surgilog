@@ -8,7 +8,7 @@
 import { ouvrirClasseur, ErreurClasseur, numeroColonne } from './classeur.js';
 import { extraireTexte, ecrireZip } from './zip.js';
 import { echapperXml } from './xml.js';
-import { ONGLETS, PARAMETRES, SEPARATEUR_ETIQUETTE, trouverOnglet } from './format.js';
+import { ONGLETS, PARAMETRES, TABLE_ONGLET, SEPARATEUR_ETIQUETTE, trouverOnglet } from './format.js';
 import { NUMEROS, LISTES, NOMS_LISTES, formaterNumero } from '../donnees/modele.js';
 import { estDateIso, versFr, versSerie } from '../calculs/dates.js';
 
@@ -23,11 +23,6 @@ const TEXTE_MAX = 32767;
 /** Nombre au format français : « 5 000 ». */
 const nombre = (n) => Number(n).toLocaleString('fr-FR');
 const ERREURS_MAX = 10;
-
-/** Table du jeu de données de chaque onglet de saisie. */
-const TABLE_ONGLET = Object.freeze({
-  registre: 'interventions', gestes: 'gestes', fiches: 'fiches', notes: 'notes', evaluations: 'evaluations', stages: 'stages',
-});
 
 export function nomFichierClasseur(jour) {
   return `surgilog-classeur-${jour}.xlsx`;
@@ -49,6 +44,7 @@ const dateCellule = (v) => (estDateIso(v) ? { type: 'nombre', valeur: versSerie(
 
 function valeurCellule(colonne, v) {
   if (colonne.type === 'date') return dateCellule(v);
+  if (colonne.type === 'oui') return v === true ? { type: 'texte', valeur: 'Oui' } : null;
   if (colonne.type === 'nombre' || colonne.type === 'entier') return nombreCellule(v);
   return texte(v);
 }
@@ -112,7 +108,7 @@ function preparerOnglets(jeu) {
   }
 
   const onglets = new Map([['registre', registre]]);
-  for (const cle of ['gestes', 'fiches', 'notes', 'evaluations', 'stages']) {
+  for (const cle of ['gestes', 'fiches', 'notes', 'evaluations', 'stages', 'finances']) {
     const lignes = new Map();
     for (const r of actifs(jeu[TABLE_ONGLET[cle]])) {
       const valeurs = new Map();

@@ -18,6 +18,7 @@ import * as evaluation from './ecrans/evaluation.js';
 import { ecranStages, ecranStage } from './ecrans/stages.js';
 import { ecranNotes, ecranNote } from './ecrans/notes.js';
 import { ecranFiches, ecranFiche } from './ecrans/fiches.js';
+import { ecranFinances, ecranFinance } from './ecrans/finances.js';
 import { preparerInstallation } from './installation.js';
 
 /** Écrans de l'application : motif de l'adresse (#/…), module, entrée de menu active. */
@@ -43,6 +44,9 @@ const ROUTES = [
   { motif: /^\/fiches$/, ecran: ecranFiches, nav: 'suivi' },
   { motif: /^\/fiche$/, ecran: ecranFiche, nav: 'suivi' },
   { motif: /^\/fiche\/([\w-]+)$/, ecran: ecranFiche, nav: 'suivi' },
+  { motif: /^\/finances$/, ecran: ecranFinances, nav: 'suivi' },
+  { motif: /^\/finance$/, ecran: ecranFinance, nav: 'suivi' },
+  { motif: /^\/finance\/([\w-]+)$/, ecran: ecranFinance, nav: 'suivi' },
   { motif: /^\/reglages$/, ecran: reglages, nav: 'reglages' },
   { motif: /^\/reglages\/listes$/, ecran: ecranListes, nav: 'reglages' },
   { motif: /^\/reglages\/liste\/(\w+)$/, ecran: ecranListe, nav: 'reglages' },

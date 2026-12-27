@@ -160,7 +160,7 @@ test('compteurs : jamais en dessous des numéros présents, et ne reculent pas',
   const lu = lireModifiee(jeu, (s) => { s.donnees.compteurs = { INT: 1 }; });
   assert.equal(lu.jeu.compteurs.INT, 4);
   assert.equal(lu.jeu.compteurs.GES, 1);
-  assert.deepEqual(compteursMax({ INT: 9, GES: 2 }, { INT: 4, GES: 5, FIC: 1 }), { INT: 9, GES: 5, FIC: 1, NOT: 0, EVA: 0, STG: 0 });
+  assert.deepEqual(compteursMax({ INT: 9, GES: 2 }, { INT: 4, GES: 5, FIC: 1 }), { INT: 9, GES: 5, FIC: 1, NOT: 0, EVA: 0, STG: 0, FIN: 0 });
 });
 
 test('fichier avec marque d’ordre des octets (BOM)', () => {

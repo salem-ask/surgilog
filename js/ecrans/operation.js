@@ -3,7 +3,7 @@
 
 import { etat, ecrire, lireMeta, metaCompteurs } from '../donnees/depot.js';
 import {
-  NIVEAUX_PARTICIPATION, RAPPEL_CONFIDENTIALITE, formaterNumero,
+  NIVEAUX_PARTICIPATION, RAPPEL_CONFIDENTIALITE, formaterNumero, SORTE_DEPENSE, SORTE_RECU, SORTE_PAYE_POUR_MOI,
 } from '../donnees/modele.js';
 import {
   normaliserBrouillon, verifierBrouillon, preparerEnregistrement, preparerSuppression, brouillonDepuisOperation,
@@ -323,6 +323,7 @@ export function afficher(conteneur, { params }) {
     const vue = vueActuelle();
     const fiche = itv.nom ? ficheDe(itv.nom, vue.fiches) : null;
     const notes = vue.notes.filter((n) => n.interventionId === itv.id).length;
+    const finances = [...etat.finances.values()].filter((f) => !f.supprimeLe && f.interventionId === itv.id).length;
     return h('div', { class: 'carnet-intervention' },
       h('span', { class: 'etiquette' }, 'Fiche et notes'),
       h('div', { class: 'liens-carnet' },
@@ -334,7 +335,14 @@ export function afficher(conteneur, { params }) {
         h('a', { class: 'bouton-lien', href: `#/note?${new URLSearchParams({ intervention: itv.id })}` }, '＋ Ajouter une note'),
         itv.nom && !fiche?.reglesOr
           ? h('a', { class: 'bouton-lien', href: lienFiche(itv.nom, vue.fiches, id, { regles: '1' }) }, '＋ Ajouter une règle d’or')
-          : null));
+          : null),
+      // Finances (version 1.5) : la ligne reprend la date, l'encadreur et l'intervention, puis ramène ici.
+      h('span', { class: 'etiquette etiquette-suite' }, 'Argent'),
+      h('div', { class: 'liens-carnet' },
+        finances ? h('a', { class: 'bouton-lien', href: `#/finances?${new URLSearchParams({ intervention: itv.id })}` }, pluriel(finances, 'ligne d’argent', 'lignes d’argent')) : null,
+        [[SORTE_RECU, '＋ Argent reçu'], [SORTE_DEPENSE, '＋ Dépense'], [SORTE_PAYE_POUR_MOI, '＋ Payé pour moi']].map(([sorte, texte]) => h('a', {
+          class: 'bouton-lien', href: `#/finance?${new URLSearchParams({ sorte, intervention: itv.id })}`,
+        }, texte))));
   }
 
   function blocGeste(itv, g, j, rerendre) {

@@ -14,14 +14,14 @@ const actif = (r) => r && !r.supprimeLe;
 
 export { TEXTE_MAX };
 
-function texteTropLong(nomChamp, texte, erreurs) {
+export function texteTropLong(nomChamp, texte, erreurs) {
   if (texte && texte.length > TEXTE_MAX) {
     erreurs.push(`${nomChamp} : texte trop long (${texte.length} caractères, ${TEXTE_MAX} au plus).`);
   }
 }
 
 /** Message d’erreur si le classeur n’a plus de ligne libre pour un nouveau numéro (EVA, STG…), sinon null. */
-function capaciteAtteinte(type, compteurs) {
+export function capaciteAtteinte(type, compteurs) {
   const def = NUMEROS[type];
   return (compteurs?.[type] || 0) + 1 > def.capacite
     ? `Le classeur ne peut pas garder plus de ${def.capacite} ${def.libelle}.`
@@ -32,7 +32,7 @@ function capaciteAtteinte(type, compteurs) {
  * Enregistrement complet : met à jour une fiche existante (même id, même numéro) ou en crée une
  * avec le numéro suivant. Renvoie { enregistrement, compteurs, change }.
  */
-function preparer(table, type, champs, id, etat, maintenant) {
+export function preparerNumerote(table, type, champs, id, etat, maintenant) {
   const compteurs = { ...etat.compteurs };
   const ancien = id ? valeurs(etat[table]).find((r) => r.id === id) : null;
   if (ancien) {
@@ -96,7 +96,7 @@ export function preparerEvaluation(b, etat, maintenant = horodatage()) {
   const champs = {
     competence: b.competence, niveau: b.niveau, date: b.date, encadreur: b.encadreur, commentaires: b.commentaires,
   };
-  const { enregistrement, compteurs, change } = preparer('evaluations', 'EVA', champs, b.id, etat, maintenant);
+  const { enregistrement, compteurs, change } = preparerNumerote('evaluations', 'EVA', champs, b.id, etat, maintenant);
   return { evaluations: change ? [enregistrement] : [], compteurs, evaluation: enregistrement };
 }
 
@@ -163,7 +163,7 @@ export function preparerStage(b, etat, maintenant = horodatage()) {
     etablissement: b.etablissement, service: b.service, specialite: b.specialite, encadreur: b.encadreur,
     debut: b.debut, fin: b.fin, objectifs: b.objectifs, bilan: b.bilan,
   };
-  const { enregistrement, compteurs, change } = preparer('stages', 'STG', champs, b.id, etat, maintenant);
+  const { enregistrement, compteurs, change } = preparerNumerote('stages', 'STG', champs, b.id, etat, maintenant);
   return { stages: change ? [enregistrement] : [], compteurs, stage: enregistrement };
 }
 
@@ -225,7 +225,7 @@ export function preparerNote(b, etat, maintenant = horodatage()) {
     date: b.date, sujet: b.sujet, specialite: b.specialite, interventionId: b.interventionId, lienTexte: b.lienTexte,
     appris: b.appris, questions: b.questions, aReviser: b.aReviser, references: b.references, statut: b.statut,
   };
-  const { enregistrement, compteurs, change } = preparer('notes', 'NOT', champs, b.id, etat, maintenant);
+  const { enregistrement, compteurs, change } = preparerNumerote('notes', 'NOT', champs, b.id, etat, maintenant);
   return { notes: change ? [enregistrement] : [], compteurs, note: enregistrement };
 }
 
@@ -293,7 +293,7 @@ export function verifierFiche(b, etat) {
 /** Prépare la fiche à écrire : { fiches: [..], compteurs, fiche }. */
 export function preparerFiche(b, etat, maintenant = horodatage()) {
   const champs = { intervention: b.intervention, rubriques: [...b.rubriques], reglesOr: b.reglesOr ?? null };
-  const { enregistrement, compteurs, change } = preparer('fiches', 'FIC', champs, b.id, etat, maintenant);
+  const { enregistrement, compteurs, change } = preparerNumerote('fiches', 'FIC', champs, b.id, etat, maintenant);
   return { fiches: change ? [enregistrement] : [], compteurs, fiche: enregistrement };
 }
 

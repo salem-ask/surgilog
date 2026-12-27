@@ -58,6 +58,7 @@ export const NUMEROS = Object.freeze({
   NOT: Object.freeze({ prefixe: 'NOT-', chiffres: 5, capacite: 5000, libelle: 'notes' }),
   EVA: Object.freeze({ prefixe: 'EVA-', chiffres: 5, capacite: 2000, libelle: 'évaluations' }),
   STG: Object.freeze({ prefixe: 'STG-', chiffres: 3, capacite: 100, libelle: 'stages' }),
+  FIN: Object.freeze({ prefixe: 'FIN-', chiffres: 5, capacite: 5000, libelle: 'lignes de finances' }),
 });
 
 /** INT + 6 → « INT-000006 ». */
@@ -94,6 +95,10 @@ export const LISTES = Object.freeze({
   maitrises: Object.freeze({ titre: 'Niveaux de maîtrise', colonne: 'N', capacite: 29 }),
   anesthesies: Object.freeze({ titre: "Types d'anesthésie", colonne: 'O', capacite: 49 }),
   statutsNotes: Object.freeze({ titre: 'Statuts des notes', colonne: 'Q', capacite: 19 }),
+  // Listes ajoutées en version 1.5 (finances), après les colonnes automatiques W et X :
+  // un classeur plus ancien ne les a pas (l'app garde alors les siennes).
+  categoriesDepenses: Object.freeze({ titre: 'Catégories de dépenses', colonne: 'Y', capacite: 49, ajoutee: true }),
+  categoriesRecus: Object.freeze({ titre: 'Catégories d’argent reçu', colonne: 'Z', capacite: 49, ajoutee: true }),
 });
 
 export const NOMS_LISTES = Object.freeze(Object.keys(LISTES));
@@ -109,6 +114,10 @@ export const CHAMPS = Object.freeze({
   notes: ['numero', 'date', 'sujet', 'specialite', 'interventionId', 'lienTexte', 'appris', 'questions', 'aReviser', 'references', 'statut'],
   evaluations: ['numero', 'competence', 'niveau', 'date', 'encadreur', 'commentaires'],
   stages: ['numero', 'etablissement', 'service', 'specialite', 'encadreur', 'debut', 'fin', 'objectifs', 'bilan'],
+  // Version 1.5. date : le jour, ou le 1er jour du mois (précision « Mois » ou « Période ») ;
+  // fin : dernier jour de la période (précision « Période » seulement).
+  finances: ['numero', 'date', 'precision', 'fin', 'sorte', 'montant', 'monnaie', 'approximatif',
+    'categorie', 'personne', 'interventionId', 'lienTexte', 'note'],
 });
 
 /** Champs techniques présents sur chaque enregistrement (pour la future synchronisation). */
@@ -121,6 +130,30 @@ export const RUBRIQUES_FICHE = Object.freeze([
   'Étapes opératoires', 'Gestes techniques importants', 'Complications possibles',
   'Surveillance postopératoire', 'Points essentiels à retenir', 'Références bibliographiques',
 ]);
+
+/**
+ * Finances (version 1.5). Trois sortes de lignes, stockées en texte comme dans le classeur :
+ * ce que l'interne dépense, ce qu'il reçoit, et ce qu'un encadreur (ou un autre) paie pour lui.
+ * « Payé pour moi » est compté à part : ni dans les dépenses ni dans le solde.
+ */
+export const SORTES_FINANCES = Object.freeze(['Dépense', 'Reçu', 'Payé pour moi']);
+export const SORTE_DEPENSE = 'Dépense';
+export const SORTE_RECU = 'Reçu';
+export const SORTE_PAYE_POUR_MOI = 'Payé pour moi';
+
+/** Libellés des boutons de saisie. */
+export const LIBELLES_SORTES = Object.freeze({
+  Dépense: 'J’ai dépensé',
+  Reçu: 'J’ai reçu',
+  'Payé pour moi': 'Payé pour moi',
+});
+
+/** Monnaies : jamais converties, les totaux restent séparés. CDF sans centimes, USD avec. */
+export const MONNAIES = Object.freeze(['CDF', 'USD']);
+export const DECIMALES_MONNAIE = Object.freeze({ CDF: 0, USD: 2 });
+
+/** Précision de la date d'une ligne : un jour, un mois, ou plusieurs mois (montant estimé sur une période). */
+export const PRECISIONS = Object.freeze(['Jour', 'Mois', 'Période']);
 
 /** Plus long texte qu'une case du classeur peut garder (pour que l'export reste possible). */
 export const TEXTE_MAX = 32767;

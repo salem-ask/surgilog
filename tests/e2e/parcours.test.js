@@ -57,6 +57,8 @@ for (const appareil of ['telephone', 'ordinateur']) {
       ['#/note', /Questions à approfondir/],
       ['#/fiches', /Nouvelle fiche/],
       ['#/fiche', /Étapes opératoires/],
+      ['#/finances', /Aucune ligne pour l’instant/],
+      ['#/finance', /Montant approximatif/],
       ['#/reglages', /Version de l’app/],
       ['#/reglages/listes', /Établissements/],
       ['#/reglages/sauvegarde', /Télécharger la sauvegarde/],
@@ -186,6 +188,54 @@ for (const appareil of ['telephone', 'ordinateur']) {
     assert.ok(csv.startsWith('\uFEFFN°;Date;Intervention;'), 'en-tête du CSV');
     assert.match(csv, /\r\nINT-000001;\d{2}\/\d{2}\/\d{4};Appendicectomie;/);
     assert.match(csv, /;TEST céfazoline 2 g;/);
+
+    // Finances : argent reçu noté depuis l'intervention (date, encadreur et intervention repris), puis retour.
+    await page.goto(adresseOperation);
+    await page.getByRole('link', { name: '＋ Argent reçu' }).click();
+    await page.waitForURL(/#\/finance\?/);
+    await page.getByText(/Intervention : INT-000001/).first().waitFor();
+    assert.equal(await page.getByRole('button', { name: /J’ai reçu/ }).getAttribute('aria-pressed'), 'true');
+    await page.getByRole('textbox', { name: 'Montant' }).fill('20');
+    await page.getByRole('button', { name: 'USD', exact: true }).click();
+    assert.equal(await largeurDepassee(page), 0, 'la saisie d’argent déborde sur le côté');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Enregistré \(FIN-00001\) : 20 USD · j’ai reçu/).waitFor();
+    await page.waitForURL(adresseOperation);
+    await page.getByRole('link', { name: '1 ligne d’argent', exact: true }).waitFor();
+
+    // Une dépense estimée sur un mois, depuis l'écran Finances : marquée « ≈ », comptée à part du reçu.
+    await page.goto(serveur.url + '#/finances');
+    await page.getByRole('link', { name: '＋ J’ai dépensé' }).click();
+    await page.getByRole('textbox', { name: 'Montant' }).fill('3 500');
+    await page.getByRole('button', { name: 'CDF', exact: true }).click();
+    await page.getByText('Montant approximatif').click();
+    await page.getByRole('button', { name: 'Un mois', exact: true }).click();
+    await page.getByLabel('Catégorie').selectOption('Transport');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Enregistré \(FIN-00002\)/).waitFor();
+    await page.waitForURL(/#\/finances$/);
+    const bilan = page.locator('section', { hasText: 'Bilan financier' });
+    await bilan.locator('.tuile', { hasText: 'dépensé' }).getByText(/≈\s3\s500\sCDF/).waitFor();
+    await bilan.locator('.tuile', { hasText: 'reçu' }).first().getByText('20 USD').waitFor();
+    assert.equal(await largeurDepassee(page), 0, 'l’écran Finances déborde sur le côté');
+
+    // Export CSV des finances : même avertissement, fichier lisible par Excel.
+    await page.getByRole('button', { name: 'Exporter en CSV' }).click();
+    await page.getByRole('dialog').getByText(/Données personnelles/).waitFor();
+    const [csvFinances] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('dialog').getByRole('button', { name: 'Télécharger' }).click(),
+    ]);
+    assert.match(csvFinances.suggestedFilename(), /^surgilog-finances-\d{4}-\d{2}-\d{2}\.csv$/);
+    const texteFinances = readFileSync(await csvFinances.path(), 'utf8');
+    assert.ok(texteFinances.startsWith('\uFEFFN°;Date;'), 'en-tête du CSV des finances');
+    assert.match(texteFinances, /\r\nFIN-00001;\d{2}\/\d{2}\/\d{4};;Jour;Reçu;20;USD;;Après une intervention;/);
+    assert.match(texteFinances, /;Mois;Dépense;3500;CDF;Oui;Transport;/);
+
+    // Le bilan de formation, lui, ne dit rien des finances.
+    await page.goto(serveur.url + '#/rapport');
+    await page.locator('.rapport').waitFor();
+    assert.doesNotMatch(await page.locator('.rapport').innerText(), /USD|CDF|FIN-/);
 
     // Sur téléphone, la barre de navigation est en bas ; sur ordinateur, sur le côté.
     const nav = await page.locator('.navigation').boundingBox();

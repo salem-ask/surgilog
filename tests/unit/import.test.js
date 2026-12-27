@@ -68,7 +68,7 @@ test('classeur : onglets résolus par leurs relations, textes partagés et nombr
 test('import du classeur exporté par Google : contenu et regroupement', async () => {
   const r = await importerFichierClasseur(lireFichier('export-google-test.xlsx'), { maintenant: MAINTENANT });
   assert.deepEqual(r.erreurs, []);
-  assert.deepEqual(r.resume, { operations: 6, interventions: 8, gestes: 5, listes: 133, fiches: 1, notes: 1, evaluations: 4, stages: 1 });
+  assert.deepEqual(r.resume, { operations: 6, interventions: 8, gestes: 5, listes: 133, fiches: 1, notes: 1, evaluations: 4, stages: 1, finances: 0 });
   const j = r.jeu;
   const itv = (n) => j.interventions.find((i) => i.numero === n);
   const op = (n) => j.operations.find((o) => o.id === itv(n).operationId);
@@ -112,7 +112,7 @@ test('import du classeur exporté par Google : contenu et regroupement', async (
   assert.equal(r.dateDebutLue, '2026-01-01');
   assert.deepEqual(j.listes.filter((l) => l.liste === 'etablissements').map((l) => l.valeur), ['TEST Hôpital A']);
   assert.equal(j.listes.find((l) => l.valeur === 'Cure de hernie inguinale').objectif, 20);
-  assert.deepEqual(j.compteurs, { INT: 8, GES: 5, FIC: 1, NOT: 1, EVA: 4, STG: 1 });
+  assert.deepEqual(j.compteurs, { INT: 8, GES: 5, FIC: 1, NOT: 1, EVA: 4, STG: 1, FIN: 0 });
 });
 
 test('import : les points à corriger du classeur sont retrouvés', async () => {

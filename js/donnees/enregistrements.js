@@ -1,14 +1,14 @@
 // Fabrication des enregistrements et du jeu de données vide.
 // Un « jeu de données » est la forme commune à la base, aux sauvegardes JSON et à l'import :
-// { operations, interventions, gestes, listes, fiches, notes, evaluations, stages : tableaux,
-//   reglages : { dateDebut, nomInterne, modifieLe }, compteurs : { INT, GES, FIC, NOT, EVA, STG } }
+// { operations, interventions, gestes, listes, fiches, notes, evaluations, stages, finances : tableaux,
+//   reglages : { dateDebut, nomInterne, modifieLe }, compteurs : { INT, GES, FIC, NOT, EVA, STG, FIN } }
 
 import { NUMEROS, DATE_DEBUT_DEFAUT, CHAMPS, NOMS_LISTES } from './modele.js';
 import { elementsParDefaut } from './listes-defaut.js';
 import { uuid, horodatage } from '../outils/uuid.js';
 
 /** Tables de données, dans l'ordre où elles sont écrites et sauvegardées. */
-export const TABLES = Object.freeze(['operations', 'interventions', 'gestes', 'listes', 'fiches', 'notes', 'evaluations', 'stages']);
+export const TABLES = Object.freeze(['operations', 'interventions', 'gestes', 'listes', 'fiches', 'notes', 'evaluations', 'stages', 'finances']);
 
 /** Nouvel enregistrement avec ses champs techniques (identifiant, dates, suppression douce). */
 export function nouvelEnregistrement(champs, maintenant = horodatage()) {
@@ -63,7 +63,9 @@ export function plusGrandNumero(enregistrements) {
   return max;
 }
 
-const TABLE_DU_TYPE = { INT: 'interventions', GES: 'gestes', FIC: 'fiches', NOT: 'notes', EVA: 'evaluations', STG: 'stages' };
+const TABLE_DU_TYPE = {
+  INT: 'interventions', GES: 'gestes', FIC: 'fiches', NOT: 'notes', EVA: 'evaluations', STG: 'stages', FIN: 'finances',
+};
 
 /** Compteurs = maximum entre les compteurs connus et les numéros présents dans le jeu. */
 export function compteursAJour(jeu, compteursConnus = compteursVides()) {
@@ -90,4 +92,22 @@ export function contenu(table, r) {
 
 export function memeContenu(table, a, b) {
   return JSON.stringify(contenu(table, a)) === JSON.stringify(contenu(table, b));
+}
+
+/**
+ * Ce qu'un fichier plus ancien (classeur ou sauvegarde) ne contient pas : `tables` (ex. ['finances'])
+ * et `listes` (ex. ['categoriesDepenses']). Pour « Remplacer tout » ou une restauration, l'app garde
+ * alors ce qu'elle a : rien n'est perdu parce que le fichier date d'avant ces données.
+ */
+export function garderAbsents(actuel, jeu, { tables = [], listes = [] } = {}) {
+  const res = { ...jeu };
+  for (const t of tables) res[t] = [...(actuel[t] || [])];
+  if (listes.length) {
+    const gardees = new Set(listes);
+    res.listes = [
+      ...(jeu.listes || []).filter((e) => !gardees.has(e.liste)),
+      ...(actuel.listes || []).filter((e) => gardees.has(e.liste)),
+    ];
+  }
+  return res;
 }

@@ -198,8 +198,8 @@ test('classeur : une colonne personnelle à la place d’une colonne 1.4 est ign
 
 // ------------------------------------------------------------ sauvegarde
 
-test('sauvegarde : format 2 avec les nouveaux champs ; une sauvegarde de format 1 se relit', () => {
-  assert.equal(VERSION_FORMAT, 2);
+test('sauvegarde : les champs de la version 1.4 sont gardés ; une sauvegarde de format 1 se relit', () => {
+  assert.ok(VERSION_FORMAT >= 2);
   const etat = etatVide();
   saisir(etat, {
     date: '2026-12-20',
@@ -212,7 +212,7 @@ test('sauvegarde : format 2 avec les nouveaux champs ; une sauvegarde de format 
   jeu.compteurs = { ...jeu.compteurs, INT: 1, FIC: 1 };
 
   const s = creerSauvegarde(jeu, { versionApp: '1.4.0', versionBase: 1, maintenant: MAINTENANT });
-  assert.equal(s.versionFormat, 2);
+  assert.equal(s.versionFormat, VERSION_FORMAT);
   const relue = lireSauvegarde(texteSauvegarde(s), { versionBase: 1 });
   assert.deepEqual(relue.erreurs, []);
   assert.equal(relue.jeu.interventions[0].traitementPost, 'TEST post');

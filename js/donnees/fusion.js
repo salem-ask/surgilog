@@ -1,11 +1,13 @@
 // Fusion d'un classeur importé avec le carnet de l'app (choix validé le 19/12/2026) :
-// pour un numéro déjà présent (INT, GES, FIC, NOT, EVA, STG), la version du classeur remplace
+// pour un numéro déjà présent (INT, GES, FIC, NOT, EVA, STG, FIN), la version du classeur remplace
 // celle de l'app ; les nouveaux numéros sont ajoutés ; rien n'est supprimé.
 // Les identifiants internes des enregistrements remplacés sont gardés.
 // Module sans dépendance au navigateur (testé dans Node).
 
 import { CHAMPS, LISTES } from './modele.js';
-import { TABLES, nouvelEnregistrement, compteursAJour, compteursMax, memeContenu } from './enregistrements.js';
+import {
+  TABLES, nouvelEnregistrement, compteursAJour, compteursMax, memeContenu, garderAbsents,
+} from './enregistrements.js';
 import { horodatage } from '../outils/uuid.js';
 
 const actif = (r) => r && !r.supprimeLe;
@@ -118,7 +120,7 @@ export function preparerFusion(actuel, importe, { dateDebut = null, champsAbsent
 
   // ---------------------------------------------- tables à numéro simple
   const lien = (id) => (id ? idsFinaux.get(id) ?? null : null);
-  for (const table of ['gestes', 'fiches', 'notes', 'evaluations', 'stages']) {
+  for (const table of ['gestes', 'fiches', 'notes', 'evaluations', 'stages', 'finances']) {
     const parNumero = new Map((actuel[table] || []).map((r) => [r.numero, r]));
     for (const r of importe[table] || []) {
       const champs = champsDe(table, r);
@@ -186,10 +188,14 @@ export function preparerFusion(actuel, importe, { dateDebut = null, champsAbsent
   return { jeu, resume };
 }
 
-/** Pour « Remplacer » : le carnet devient celui du classeur ; le nom de l'interne (absent du classeur) est gardé. */
-export function preparerRemplacement(actuel, importe) {
+/**
+ * Pour « Remplacer » : le carnet devient celui du classeur ; le nom de l'interne (absent du classeur) est gardé.
+ * absents : { tables, listes } que le classeur n'a pas du tout (classeur d'avant la version 1.5 :
+ * finances et leurs catégories) ; l'app garde les siens.
+ */
+export function preparerRemplacement(actuel, importe, absents = {}) {
   return {
-    ...importe,
+    ...garderAbsents(actuel, importe, absents),
     reglages: { ...importe.reglages, nomInterne: actuel.reglages?.nomInterne ?? null },
   };
 }

@@ -4,16 +4,18 @@
 // dans « Points à corriger ») ; seules les incohérences graves bloquent l'import.
 // Module sans dépendance au navigateur (testé dans Node).
 
-import { ONGLETS, PARAMETRES, cleTexte, trouverOnglet } from './format.js';
+import { ONGLETS, PARAMETRES, TABLE_ONGLET, cleTexte, trouverOnglet } from './format.js';
 import { ouvrirClasseur, ErreurClasseur } from './classeur.js';
 import {
   NIVEAUX_PARTICIPATION, NIVEAUX_COMPETENCE, LISTES, NOMS_LISTES, DATE_DEBUT_DEFAUT, formaterNumero, lireNumero,
+  SORTES_FINANCES, MONNAIES, PRECISIONS,
 } from '../donnees/modele.js';
+import { normaliserDates } from '../calculs/finances.js';
 import {
   TABLES, nouvelEnregistrement, elementListe, listesParDefaut, compteursAJour,
 } from '../donnees/enregistrements.js';
 import { depuisSerie, depuisFr, estDateIso, versFr } from '../calculs/dates.js';
-import { nettoyer } from '../calculs/texte.js';
+import { nettoyer, normaliser } from '../calculs/texte.js';
 import { horodatage } from '../outils/uuid.js';
 
 const MAX_ERREURS = 15;
@@ -36,8 +38,10 @@ function echec(erreurs) {
 
 /**
  * classeur : résultat de ouvrirClasseur.
- * Renvoie { erreurs, avertissements, jeu, resume, dateDebutLue, champsAbsents }. jeu est null s'il y a une erreur.
+ * Renvoie { erreurs, avertissements, jeu, resume, dateDebutLue, champsAbsents, absents }. jeu est null s'il y a une erreur.
  * champsAbsents : { table: [champs] }, champs des colonnes que le classeur n'a pas (ex. { interventions: ['traitementPer'] }).
+ * absents : { tables, listes } que le classeur n'a pas du tout (classeur d'avant la version 1.5 : finances et
+ * leurs catégories) ; pour « Remplacer tout », l'app garde alors les siens.
  */
 export async function importerClasseur(classeur, { maintenant = horodatage() } = {}) {
   const ctx = {
@@ -47,6 +51,7 @@ export async function importerClasseur(classeur, { maintenant = horodatage() } =
     maintenant,
     // Champs que le classeur n'a pas (colonnes ajoutées depuis) : la fusion garde ceux de l'app.
     champsAbsents: {},
+    absents: { tables: [], listes: [] },
   };
 
   const nomRegistre = trouverOnglet(classeur.onglets, ONGLETS.registre.nom);
@@ -59,7 +64,12 @@ export async function importerClasseur(classeur, { maintenant = horodatage() } =
   for (const [cle, def] of Object.entries(ONGLETS)) {
     const nom = cle === 'registre' ? nomRegistre : trouverOnglet(classeur.onglets, def.nom);
     if (!nom) {
-      ctx.avertissements.push(`L’onglet « ${def.nom} » est absent : rien n’est importé pour lui.`);
+      if (def.ajoute) {
+        ctx.absents.tables.push(TABLE_ONGLET[cle]);
+        ctx.avertissements.push(`L’onglet « ${def.nom} » est absent (classeur d’avant la version 1.5 de l’app) : les finances de l’app sont gardées.`);
+      } else {
+        ctx.avertissements.push(`L’onglet « ${def.nom} » est absent : rien n’est importé pour lui.`);
+      }
       lignes[cle] = [];
       continue;
     }
@@ -76,6 +86,7 @@ export async function importerClasseur(classeur, { maintenant = horodatage() } =
   construireSimples(ctx, lignes.notes, jeu.notes, ONGLETS.notes, parNumero);
   construireSimples(ctx, lignes.evaluations, jeu.evaluations, ONGLETS.evaluations);
   construireSimples(ctx, lignes.stages, jeu.stages, ONGLETS.stages);
+  construireSimples(ctx, lignes.finances, jeu.finances, ONGLETS.finances, parNumero);
 
   // Paramètres : listes et date de début
   const nomParam = trouverOnglet(classeur.onglets, PARAMETRES.nom);
@@ -99,7 +110,10 @@ export async function importerClasseur(classeur, { maintenant = horodatage() } =
   const resume = {};
   for (const t of TABLES) resume[t] = jeu[t].length;
   // dateDebutLue : null si le classeur n'en a pas (la fusion garde alors celle de l'app).
-  return { erreurs: [], avertissements: ctx.avertissements, jeu, resume, dateDebutLue: dateDebut, champsAbsents: ctx.champsAbsents };
+  return {
+    erreurs: [], avertissements: ctx.avertissements, jeu, resume, dateDebutLue: dateDebut,
+    champsAbsents: ctx.champsAbsents, absents: ctx.absents,
+  };
 }
 
 function limiter(erreurs) {
@@ -156,10 +170,15 @@ function afficherBrut(v) {
 }
 
 /** Table du jeu de données remplie par chaque onglet de saisie. */
-const TABLE_DE_L_ONGLET = new Map([
-  [ONGLETS.registre, 'interventions'], [ONGLETS.gestes, 'gestes'], [ONGLETS.fiches, 'fiches'],
-  [ONGLETS.notes, 'notes'], [ONGLETS.evaluations, 'evaluations'], [ONGLETS.stages, 'stages'],
-]);
+const TABLE_DE_L_ONGLET = new Map(Object.entries(ONGLETS).map(([cle, def]) => [def, TABLE_ONGLET[cle]]));
+
+/** Case « Oui » (ou Vrai, X…) : vrai ; vide : faux. */
+function valeurOui(v) {
+  if (v === true) return true;
+  if (typeof v === 'number') return v !== 0;
+  const t = normaliser(String(v ?? '').trim());
+  return ['oui', 'vrai', 'x', 'yes', 'true', 'o', '1'].includes(t);
+}
 
 /**
  * Lit les lignes remplies d'un onglet de saisie.
@@ -226,6 +245,7 @@ function lireLignes(ctx, def, feuille) {
       if (c.type === 'date') x = valeurDate(ctx, v, lieu, c.entete.toLowerCase());
       else if (c.type === 'nombre') x = valeurNombre(ctx, v, lieu, c.entete.toLowerCase());
       else if (c.type === 'entier') x = valeurNombre(ctx, v, lieu, c.entete.toLowerCase(), true);
+      else if (c.type === 'oui') x = valeurOui(v);
       else x = valeurTexte(v);
       if (c.champ === 'rubriques') {
         valeurs.rubriques = valeurs.rubriques || new Array(14).fill(null);
@@ -408,7 +428,46 @@ function construireSimples(ctx, lignes, table, def, interventions = null) {
       ctx.avertissements.push(`${l.lieu} : niveau de compétence inconnu « ${v.niveau} » (gardé, à corriger).`);
     }
     if (def === ONGLETS.fiches && !v.rubriques) v.rubriques = new Array(14).fill(null);
+    if (def === ONGLETS.finances) verifierFinanceImportee(ctx, l, v);
     table.push(nouvelEnregistrement({ ...champs, ...v }, ctx.maintenant));
+  }
+}
+
+/** Une valeur parmi celles prévues, sans tenir compte des accents ni des majuscules (ou null). */
+function parmi(valeur, permises, synonymes = {}) {
+  if (!valeur) return null;
+  const n = normaliser(valeur);
+  return permises.find((p) => normaliser(p) === n) ?? synonymes[n] ?? undefined;
+}
+
+const SYNONYMES_SORTE = { depense: 'Dépense', depenses: 'Dépense', recu: 'Reçu', recus: 'Reçu', 'paye pour moi': 'Payé pour moi' };
+const SYNONYMES_MONNAIE = { fc: 'CDF', 'franc congolais': 'CDF', 'francs congolais': 'CDF', $: 'USD', dollar: 'USD', dollars: 'USD' };
+
+/** Ligne de « 10 Finances » : valeurs reconnues, dates propres, montant arrondi comme dans l'app. */
+function verifierFinanceImportee(ctx, l, v) {
+  const sorte = parmi(v.sorte, SORTES_FINANCES, SYNONYMES_SORTE);
+  if (sorte === undefined) ctx.avertissements.push(`${l.lieu} : sorte inconnue « ${v.sorte} » (attendu : Dépense, Reçu ou Payé pour moi) : ligne gardée, à compléter.`);
+  v.sorte = sorte ?? v.sorte;
+  const monnaie = parmi(v.monnaie, MONNAIES, SYNONYMES_MONNAIE);
+  if (monnaie === undefined) ctx.avertissements.push(`${l.lieu} : monnaie inconnue « ${v.monnaie} » (attendu : CDF ou USD) : ligne gardée, à compléter.`);
+  v.monnaie = monnaie ?? v.monnaie;
+  let precision = v.precision ? parmi(v.precision, PRECISIONS, { periode: 'Période' }) : 'Jour';
+  if (precision === undefined) {
+    ctx.avertissements.push(`${l.lieu} : précision de la date inconnue « ${v.precision} » : la date est lue comme un jour.`);
+    precision = 'Jour';
+  }
+  if (precision === 'Période' && v.date && (!v.fin || v.fin < v.date)) {
+    ctx.avertissements.push(`${l.lieu} : « Jusqu’au » ${v.fin ? 'est avant la date' : 'est vide'} : la ligne est comptée sur le mois de la date.`);
+    precision = 'Mois';
+  }
+  Object.assign(v, normaliserDates(precision, v.date, v.fin));
+  if (typeof v.montant === 'number') {
+    const arrondi = v.monnaie === 'CDF' ? Math.round(v.montant) : Math.round(v.montant * 100) / 100;
+    if (arrondi !== v.montant) {
+      ctx.avertissements.push(`${l.lieu} : montant arrondi à ${String(arrondi).replace('.', ',')} ${v.monnaie === 'CDF' ? '(pas de centimes en CDF)' : '(au cent près)'}.`);
+      v.montant = arrondi;
+    }
+    if (v.montant === 0) v.montant = null;
   }
 }
 
@@ -426,8 +485,17 @@ function lireParametres(ctx, feuille) {
   const colonne = (col) => lignes.map((n) => ({ n, v: feuille.lignes.get(n).get(col) }));
 
   const listes = [];
+  const manquantes = [];
   for (const nom of NOMS_LISTES) {
     const def = LISTES[nom];
+    // Liste ajoutée depuis (version 1.5) : un ancien classeur ne l'a pas, l'app garde alors la sienne.
+    if (def.ajoutee && cleTexte(entetes.get(def.colonne)) !== cleTexte(def.titre)) {
+      ctx.absents.listes.push(nom);
+      const trouve = entetes.get(def.colonne);
+      if (cleTexte(trouve) === '') manquantes.push(`« ${def.titre} »`);
+      else ctx.avertissements.push(`09 Paramètres : en colonne ${def.colonne}, l’en-tête « ${def.titre} » est attendu (trouvé : « ${afficherBrut(trouve)} ») : cette colonne n’est pas lue, la liste de l’app est gardée.`);
+      continue;
+    }
     const vus = new Set();
     let ordre = 0;
     for (const { n, v } of colonne(def.colonne)) {
@@ -448,6 +516,10 @@ function lireParametres(ctx, feuille) {
       listes.push(nouvelEnregistrement(elementListe(nom, el, ordre), ctx.maintenant));
       ordre += 1;
     }
+  }
+
+  if (manquantes.length) {
+    ctx.avertissements.push(`09 Paramètres : pas de colonne ${manquantes.join(' ni ')} (classeur d’avant la version 1.5 de l’app) : les listes de l’app sont gardées.`);
   }
 
   // Listes fixes : les calculs dépendent de leur ordre, l'app garde les siennes.

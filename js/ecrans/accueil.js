@@ -1,11 +1,12 @@
 // Écran d'accueil : gros bouton « Nouvelle opération », chiffres clés, dernières opérations,
 // points à corriger et rappel de sauvegarde.
 
-import { lireMeta, surChangement } from '../donnees/depot.js';
+import { etat, lireMeta, surChangement } from '../donnees/depot.js';
 import { chiffresCles, pointsACorriger } from '../calculs/calculs.js';
 import { aujourdhui, ecartJours, versFr } from '../calculs/dates.js';
 import { h, remplacer, nombre, pluriel } from '../ui/dom.js';
 import { message } from '../ui/composants.js';
+import { resumeDuMois, texteSomme } from '../calculs/finances.js';
 import { vueActuelle, operationsDepuisLignes, carteOperation, titre } from './commun.js';
 
 /** Nombre de jours après lequel on rappelle de faire une sauvegarde. */
@@ -16,6 +17,16 @@ function tuile(valeur, libelle, detail) {
     h('span', { class: 'tuile-valeur' }, nombre(valeur)),
     h('span', { class: 'tuile-libelle' }, libelle),
     detail ? h('span', { class: 'tuile-detail' }, detail) : null);
+}
+
+/** Ligne « Ce mois-ci : dépensé … · reçu … », seulement si des finances ont été notées. */
+function ligneFinances(vue, jour) {
+  const r = resumeDuMois(etat.finances, vue.stages, jour);
+  if (!r.total) return null;
+  return h('a', { class: 'ligne-finances', href: '#/finances' },
+    h('span', { class: 'ligne-finances-titre' }, 'Finances ce mois-ci'),
+    h('span', {}, `Dépensé : ${texteSomme(r.depense)} · Reçu : ${texteSomme(r.recu)}`),
+    r.payePourMoi.n ? h('span', { class: 'discret' }, `Payé pour moi : ${texteSomme(r.payePourMoi)}`) : null);
 }
 
 function rappelSauvegarde(vue, jour) {
@@ -55,6 +66,7 @@ export function afficher(conteneur) {
         tuile(c.operations, c.operations > 1 ? 'opérations' : 'opération'),
         tuile(c.ceMois, 'ce mois-ci', c.ceMois > 1 ? 'interventions' : 'intervention'),
         tuile(c.gestes, c.gestes > 1 ? 'gestes techniques' : 'geste technique')),
+      ligneFinances(vue, jour),
       rappelSauvegarde(vue, jour),
       lignesPoints.length ? h('section', { class: 'carte', 'aria-labelledby': 'titre-points' },
         h('h2', { id: 'titre-points' }, 'Points à corriger'),

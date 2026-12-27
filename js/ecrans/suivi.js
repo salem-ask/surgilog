@@ -1,11 +1,13 @@
 // Suivi : la page qui mène à tout ce qui se consulte (inventaire, bilans et rapport PDF)
-// et aux carnets qui se remplissent de temps en temps (compétences, stages, notes et fiches).
+// et aux carnets qui se remplissent de temps en temps (compétences, stages, notes, fiches et finances).
 
 import { inventaireFiltre } from '../calculs/calculs.js';
 import { etatCompetences } from '../calculs/competences.js';
 import { statutStage, nomStage, stagesDates } from '../calculs/stages.js';
 import { aujourdhui } from '../calculs/dates.js';
 import { normaliser } from '../calculs/texte.js';
+import { resumeDuMois, texteSomme } from '../calculs/finances.js';
+import { etat } from '../donnees/depot.js';
 import { h, remplacer, nombre, pluriel } from '../ui/dom.js';
 import { vueActuelle, titre } from './commun.js';
 
@@ -37,6 +39,7 @@ export function afficher(conteneur) {
   const aReviser = vue.notes.filter((n) => normaliser(n.statut || '') === normaliser('À réviser')).length;
   const fiches = vue.fiches.filter((f) => f.intervention);
   const avecFiche = new Set(fiches.map((f) => normaliser(f.intervention)));
+  const argent = resumeDuMois(etat.finances, vue.stages, jour);
   const sansFiche = new Set(vue.lignes.filter((l) => l.nom && !avecFiche.has(normaliser(l.nom))).map((l) => normaliser(l.nom))).size;
 
   remplacer(conteneur,
@@ -63,6 +66,9 @@ export function afficher(conteneur) {
       tuile('#/fiches', 'Fiches d’interventions',
         'Ta bibliothèque de fiches techniques, une par intervention, en 14 rubriques.',
         [fiches.length ? pluriel(fiches.length, 'fiche') : 'Aucune fiche pour l’instant',
-          sansFiche ? `${pluriel(sansFiche, 'intervention faite', 'interventions faites')} sans fiche` : null].filter(Boolean).join(' · '))));
+          sansFiche ? `${pluriel(sansFiche, 'intervention faite', 'interventions faites')} sans fiche` : null].filter(Boolean).join(' · ')),
+      tuile('#/finances', 'Finances',
+        'Ce que tu dépenses (transport, repas…), l’argent reçu, et ce qu’un encadreur paie pour toi. Reste sur ton téléphone.',
+        argent.total ? `Ce mois-ci : dépensé ${texteSomme(argent.depense)} · reçu ${texteSomme(argent.recu)}` : 'Aucune ligne pour l’instant.')));
   return {};
 }

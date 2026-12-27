@@ -7,7 +7,9 @@ import { normaliser } from '../calculs/texte.js';
 
 /**
  * Chaque onglet de saisie : nom exact, type de numéro (colonne A) et colonnes de saisie.
- * type : 'date', 'texte', 'nombre', 'entier', 'lien' (étiquette « INT-000006 · 08/12/2026 · … »).
+ * type : 'date', 'texte', 'nombre', 'entier', 'lien' (étiquette « INT-000006 · 08/12/2026 · … »),
+ * 'oui' (case « Oui » ou vide, lue comme vrai ou faux).
+ * ajoute (onglet) : onglet ajouté après la première version ; absent d'un ancien classeur.
  * ajoutee : colonne ajoutée après la première version du classeur ; un ancien classeur ne l'a pas
  * (en-tête vide) et s'importe quand même, la colonne étant alors lue comme vide.
  */
@@ -108,9 +110,39 @@ export const ONGLETS = Object.freeze({
       { col: 'I', entete: 'Bilan personnel', champ: 'bilan', type: 'texte' },
     ],
   },
+  // Onglet ajouté en version 1.5 : un classeur plus ancien ne l'a pas (l'app garde alors ses finances).
+  finances: {
+    nom: '10 Finances',
+    numero: 'FIN',
+    ajoute: true,
+    entetes: { A: 'ID finance' },
+    colonnes: [
+      { col: 'B', entete: 'Date', champ: 'date', type: 'date' },
+      { col: 'C', entete: 'Précision de la date', champ: 'precision', type: 'texte' },
+      { col: 'D', entete: 'Jusqu’au (période)', champ: 'fin', type: 'date' },
+      { col: 'E', entete: 'Sorte', champ: 'sorte', type: 'texte' },
+      { col: 'F', entete: 'Montant', champ: 'montant', type: 'nombre' },
+      { col: 'G', entete: 'Monnaie', champ: 'monnaie', type: 'texte' },
+      { col: 'H', entete: 'Montant approximatif', champ: 'approximatif', type: 'oui' },
+      { col: 'I', entete: 'Catégorie', champ: 'categorie', type: 'texte' },
+      { col: 'J', entete: 'Personne', champ: 'personne', type: 'texte' },
+      { col: 'K', entete: 'Intervention liée (facultatif)', champ: 'lien', type: 'lien' },
+      { col: 'L', entete: 'Note', champ: 'note', type: 'texte' },
+    ],
+  },
 });
 
-/** Onglet « 09 Paramètres » : listes A à R, date de début en U2. */
+/** Table du jeu de données remplie par chaque onglet de saisie. */
+export const TABLE_ONGLET = Object.freeze({
+  registre: 'interventions', gestes: 'gestes', fiches: 'fiches', notes: 'notes', evaluations: 'evaluations',
+  stages: 'stages', finances: 'finances',
+});
+
+/**
+ * Onglet « 09 Paramètres » : listes A à R, date de début en U2.
+ * Les listes ajoutées depuis (LISTES[…].ajoutee, colonnes Y et Z en version 1.5) ne sont pas dans `entetes` :
+ * leur en-tête est le titre de la liste, et un classeur plus ancien sans elles s'importe quand même.
+ */
 export const PARAMETRES = Object.freeze({
   nom: '09 Paramètres',
   entetes: {

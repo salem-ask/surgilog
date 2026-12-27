@@ -70,6 +70,14 @@ export const URGENCES = ['Programmée', 'Urgence'];
 export const MAITRISES = ['Découverte', 'En apprentissage', 'Réalisé avec aide', 'Réalisé seul sous supervision', 'Maîtrisé'];
 export const ANESTHESIES = ['Générale', 'Rachianesthésie', 'Péridurale', 'Bloc locorégional', 'Locale', 'Sédation'];
 export const STATUTS_NOTES = ['À réviser', 'En cours', 'Maîtrisé'];
+// Version 1.5 : catégories des finances (colonnes Y et Z de « 09 Paramètres »).
+export const CATEGORIES_DEPENSES = [
+  'Transport', 'Repas', 'Logement', 'Matériel et tenue', 'Livres et cours', 'Frais académiques',
+  'Téléphone et internet', 'Santé', 'Autre',
+];
+export const CATEGORIES_RECUS = [
+  'Après une intervention', 'Indemnité de stage', 'Bourse', 'Salaire', 'Aide ou cadeau', 'Autre',
+];
 
 /**
  * Éléments par défaut de chaque liste, sous la forme { valeur, specialite?, objectif?, categorie? }.
@@ -96,5 +104,7 @@ export function elementsParDefaut() {
     maitrises: simple(MAITRISES),
     anesthesies: simple(ANESTHESIES),
     statutsNotes: simple(STATUTS_NOTES),
+    categoriesDepenses: simple(CATEGORIES_DEPENSES),
+    categoriesRecus: simple(CATEGORIES_RECUS),
   };
 }

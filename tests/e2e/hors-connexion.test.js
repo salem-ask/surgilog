@@ -1,5 +1,5 @@
 // Sans connexion : après un premier passage avec internet, l'app s'ouvre, enregistre,
-// exporte le classeur et le journal (CSV), ouvre les notes et les fiches et affiche le rapport sans réseau. Elle remplit les conditions
+// exporte le classeur et le journal (CSV), ouvre les notes et les fiches, note une dépense et affiche le rapport sans réseau. Elle remplit les conditions
 // d'installation sur l'écran d'accueil (manifest, icônes, service worker).
 
 import { test, before, after } from 'node:test';
@@ -93,6 +93,12 @@ for (const appareil of ['telephone', 'ordinateur']) {
     await page.getByRole('link', { name: /Nouvelle note/ }).waitFor();
     await page.goto(serveur.url + '#/fiche');
     await page.getByText('Étapes opératoires').waitFor();
+    await page.goto(serveur.url + '#/finances');
+    await page.getByRole('link', { name: '＋ J’ai dépensé' }).click();
+    await page.getByRole('textbox', { name: 'Montant' }).fill('2000');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.waitForURL(/#\/finances$/);
+    await page.locator('.ligne-lien', { hasText: 'FIN-00001' }).waitFor();
 
     await contexte.setOffline(false);
     assert.deepEqual(erreurs, []);

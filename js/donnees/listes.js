@@ -1,7 +1,7 @@
 // Gestion des listes des Réglages : ajout, modification, renommage, retrait, ordre.
 // Fonctions pures : elles préparent les enregistrements à écrire, le dépôt les écrit.
 
-import { LISTES } from './modele.js';
+import { LISTES, SORTE_RECU } from './modele.js';
 import { nouvelEnregistrement, elementListe } from './enregistrements.js';
 import { actif } from '../calculs/calculs.js';
 import { normaliser } from '../calculs/texte.js';
@@ -9,12 +9,21 @@ import { horodatage } from '../outils/uuid.js';
 
 const valeurs = (c) => (c instanceof Map ? [...c.values()] : [...(c || [])]);
 
-/** Champs des autres enregistrements qui contiennent une valeur de chaque liste. */
+// Les deux listes de catégories des finances remplissent le même champ : chacune ne concerne que ses lignes.
+const estRecu = (r) => r.sorte === SORTE_RECU;
+const estDepense = (r) => r.sorte !== SORTE_RECU;
+const estIntervention = (r) => r.liste === 'interventions';
+
+/**
+ * Champs des autres enregistrements qui contiennent une valeur de chaque liste :
+ * [table, champ, filtre facultatif (seuls les enregistrements pour lesquels il est vrai comptent)].
+ */
 export const UTILISATIONS = Object.freeze({
   etablissements: [['operations', 'etablissement'], ['stages', 'etablissement']],
   services: [['operations', 'service'], ['stages', 'service']],
-  encadreurs: [['operations', 'encadreur'], ['gestes', 'encadreur'], ['evaluations', 'encadreur'], ['stages', 'encadreur']],
-  specialites: [['listes', 'specialite'], ['notes', 'specialite'], ['stages', 'specialite']],
+  encadreurs: [['operations', 'encadreur'], ['gestes', 'encadreur'], ['evaluations', 'encadreur'], ['stages', 'encadreur'],
+    ['finances', 'personne']],
+  specialites: [['listes', 'specialite', estIntervention], ['notes', 'specialite'], ['stages', 'specialite']],
   interventions: [['interventions', 'nom'], ['fiches', 'intervention']],
   gestes: [['gestes', 'geste']],
   competences: [['evaluations', 'competence']],
@@ -23,6 +32,8 @@ export const UTILISATIONS = Object.freeze({
   maitrises: [['gestes', 'maitrise']],
   anesthesies: [['operations', 'anesthesie']],
   statutsNotes: [['notes', 'statut']],
+  categoriesDepenses: [['finances', 'categorie', estDepense]],
+  categoriesRecus: [['finances', 'categorie', estRecu]],
 });
 
 /** Éléments actifs d'une liste, dans l'ordre. */
@@ -60,10 +71,10 @@ export function preparerAjout(etat, liste, champs, maintenant = horodatage()) {
 /** Nombre d'enregistrements qui utilisent une valeur. */
 export function compterUtilisations(etat, liste, valeur) {
   let n = 0;
-  for (const [table, champ] of UTILISATIONS[liste] || []) {
+  for (const [table, champ, filtre] of UTILISATIONS[liste] || []) {
     for (const r of valeurs(etat[table])) {
       if (!actif(r)) continue;
-      if (table === 'listes' && r.liste !== 'interventions') continue;
+      if (filtre && !filtre(r)) continue;
       if (r[champ] === valeur) n += 1;
     }
   }
@@ -80,10 +91,10 @@ export function preparerModification(etat, element, champs, maintenant = horodat
   const nouveau = { ...element, ...champs, valeur: String(champs.valeur ?? element.valeur).trim(), modifieLe: maintenant };
   modifs.listes.push(nouveau);
   if (nouveau.valeur !== element.valeur) {
-    for (const [table, champ] of UTILISATIONS[element.liste] || []) {
+    for (const [table, champ, filtre] of UTILISATIONS[element.liste] || []) {
       for (const r of valeurs(etat[table])) {
         if (!actif(r) || r[champ] !== element.valeur) continue;
-        if (table === 'listes' && r.liste !== 'interventions') continue;
+        if (filtre && !filtre(r)) continue;
         if (!modifs[table]) modifs[table] = [];
         modifs[table].push({ ...r, [champ]: nouveau.valeur, modifieLe: maintenant });
       }
