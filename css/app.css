@@ -877,6 +877,28 @@ a.ligne-lien-titre { display: inline-flex; align-items: center; min-height: 44px
 .ligne-mois { flex-wrap: nowrap; }
 .ligne-mois select { min-width: 0; }
 .etiquette-suite { margin-top: 10px; margin-bottom: 0; }
+/* Interventions liées à une ligne d'argent (version 1.6) : une par ligne, avec ✕ pour la retirer. */
+.liens-choisis { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.liens-choisis .choisi { min-height: 0; padding: 6px 6px 6px 12px; border-width: 1px; }
+.liens-choisis .choisi > div { min-width: 0; overflow-wrap: anywhere; }
+.liens-choisis strong { font-weight: 600; font-size: 0.95rem; }
+.liens-choisis .sous-texte { font-size: 0.8rem; }
+.bouton-retirer {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--bord-fort);
+  border-radius: 50%;
+  background: var(--blanc);
+  color: var(--texte);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.bouton-retirer:hover { border-color: var(--principal); color: var(--principal); }
+.liens-interventions .raccourcis { margin: 0 0 12px; }
+.liens-interventions .recherche { margin-bottom: 0; }
+.puce-jour { max-width: 100%; text-align: left; font-weight: 600; }
 /* Accueil : ligne des finances du mois. */
 .ligne-finances {
   display: flex;

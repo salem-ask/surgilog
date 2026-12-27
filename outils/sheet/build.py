@@ -1013,7 +1013,9 @@ cols10 = [("A", "ID finance", 95, "id"), ("B", "Date", 92, "date"), ("C", "Préc
           ("D", "Jusqu’au (période)", 100, "date"), ("E", "Sorte", 120, "text"), ("F", "Montant", 100, "num"),
           ("G", "Monnaie", 80, "text"), ("H", "Montant approximatif", 105, "text"), ("I", "Catégorie", 180, "text"),
           ("J", "Personne", 170, "text"), ("K", "Intervention liée (facultatif)", 300, "text"),
-          ("L", "Note", 270, "long")]
+          ("L", "Note", 270, "long"),
+          # version 1.6 de l'app : la même ligne pour plusieurs interventions (montant compté une seule fois)
+          ("M", "Autres interventions liées (une par ligne)", 300, "long")]
 NFIN = 20 if SMALL else 5000
 data_sheet(ws, cols10, NFIN, "FIN-", 5)
 L10 = NFIN + 1
@@ -1033,10 +1035,15 @@ ws.add_data_validation(dv)
 dv.add(f"F2:F{L10}")
 cf_eq(ws, f"E2:E{L10}", "Reçu", "D7EFDF", "1E6B34")
 cf_eq(ws, f"E2:E{L10}", "Payé pour moi", "DCE8F5")
-cf_formula(ws, f"B2:B{L10}", 'AND(LEN($C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2)>0,B2="")', "FBE3E3")
-cf_formula(ws, f"E2:G{L10}", 'AND(LEN($B2&$C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2)>0,E2="")', "FBE3E3")
+cf_formula(ws, f"B2:B{L10}", 'AND(LEN($C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2)>0,B2="")', "FBE3E3")
+cf_formula(ws, f"E2:G{L10}", 'AND(LEN($B2&$C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2)>0,E2="")', "FBE3E3")
 cf_formula(ws, f"D2:D{L10}", 'AND($C2="Période",D2="")', "FBE3E3")
 cf_formula(ws, f"A2:A{L10}", f"COUNTIF($A$2:$A${L10},$A2)>1", "F8D7DA", "8A1C1C", bold=True)
+ws["M1"].comment = Comment(
+    "Facultatif : quand la même dépense (ou le même argent reçu) concerne plusieurs interventions, "
+    "mets la 1re en K et les autres ici, une par ligne (copie l'étiquette INT-… de la colonne X de 09 Paramètres). "
+    "Le montant n'est compté qu'une seule fois.",
+    "SURGILOG", width=340, height=120)
 
 # ================================================================ données de test
 if TEST:
@@ -1094,14 +1101,15 @@ if TEST:
     ws6["B2"], ws6["C2"], ws6["D2"], ws6["E2"] = "TEST Hôpital A", "TEST Service 1", "Chirurgie générale", "TEST Dr Encadreur"
     ws6["F2"], ws6["G2"] = d(2026, 11, 1), d(2026, 12, 31)
     fin = [(d(2026, 12, 8), "Jour", None, "Reçu", 20, "USD", None, "Après une intervention", "TEST Dr Encadreur",
-            "INT-000006 · 08/12/2026 · Laparotomie pour péritonite", "TEST"),
+            "INT-000006 · 08/12/2026 · Laparotomie pour péritonite", "TEST",
+            "INT-000007 · 08/12/2026 · Kystectomie ovarienne"),
            (d(2026, 12, 8), "Jour", None, "Dépense", 5000, "CDF", None, "Transport", None, None, "TEST taxi"),
            (d(2026, 12, 8), "Jour", None, "Payé pour moi", 10, "USD", None, "Repas", "TEST Dr Encadreur", None, None),
            (d(2026, 10, 1), "Mois", None, "Dépense", 40, "USD", "Oui", "Transport", None, None, "TEST estimation"),
            (d(2026, 1, 1), "Période", d(2026, 11, 30), "Dépense", 300, "USD", "Oui", "Logement", None, None,
             "TEST estimation sur plusieurs mois")]
     for i, ligne in enumerate(fin):
-        for col, v in zip("BCDEFGHIJKL", ligne):
+        for col, v in zip("BCDEFGHIJKLM", ligne):
             if v is not None:
                 ws10[f"{col}{2 + i}"] = v
 

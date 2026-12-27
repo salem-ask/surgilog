@@ -9,6 +9,7 @@ import {
   normaliserBrouillon, verifierBrouillon, preparerEnregistrement, preparerSuppression, brouillonDepuisOperation,
 } from '../donnees/operations.js';
 import { specialiteDe } from '../calculs/calculs.js';
+import { lieeA } from '../calculs/finances.js';
 import { stagesDates, stageDe, nomStage, HORS_STAGE } from '../calculs/stages.js';
 import { aujourdhui, ajouterJours, versFr } from '../calculs/dates.js';
 import { h, remplacer, idUnique, annoncer, pluriel } from '../ui/dom.js';
@@ -323,7 +324,8 @@ export function afficher(conteneur, { params }) {
     const vue = vueActuelle();
     const fiche = itv.nom ? ficheDe(itv.nom, vue.fiches) : null;
     const notes = vue.notes.filter((n) => n.interventionId === itv.id).length;
-    const finances = [...etat.finances.values()].filter((f) => !f.supprimeLe && f.interventionId === itv.id).length;
+    // Une ligne partagée entre plusieurs interventions (version 1.6) compte sous chacune d'elles.
+    const finances = [...etat.finances.values()].filter((f) => !f.supprimeLe && lieeA(f, itv.id)).length;
     return h('div', { class: 'carnet-intervention' },
       h('span', { class: 'etiquette' }, 'Fiche et notes'),
       h('div', { class: 'liens-carnet' },

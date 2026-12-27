@@ -116,8 +116,11 @@ export const CHAMPS = Object.freeze({
   stages: ['numero', 'etablissement', 'service', 'specialite', 'encadreur', 'debut', 'fin', 'objectifs', 'bilan'],
   // Version 1.5. date : le jour, ou le 1er jour du mois (précision « Mois » ou « Période ») ;
   // fin : dernier jour de la période (précision « Période » seulement).
+  // Version 1.6 : une ligne peut être reliée à plusieurs interventions (montant compté une seule fois) :
+  // interventionId = la 1re, autresInterventionIds = les suivantes (tableau ou null) ;
+  // autresLiensTexte : liens du classeur introuvables (tableau de textes ou null), gardés tels quels.
   finances: ['numero', 'date', 'precision', 'fin', 'sorte', 'montant', 'monnaie', 'approximatif',
-    'categorie', 'personne', 'interventionId', 'lienTexte', 'note'],
+    'categorie', 'personne', 'interventionId', 'lienTexte', 'note', 'autresInterventionIds', 'autresLiensTexte'],
 });
 
 /** Champs techniques présents sur chaque enregistrement (pour la future synchronisation). */

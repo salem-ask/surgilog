@@ -125,6 +125,10 @@ export function preparerFusion(actuel, importe, { dateDebut = null, champsAbsent
     for (const r of importe[table] || []) {
       const champs = champsDe(table, r);
       if ('interventionId' in champs) champs.interventionId = lien(r.interventionId);
+      if (Array.isArray(champs.autresInterventionIds)) {
+        const autres = champs.autresInterventionIds.map(lien).filter(Boolean);
+        champs.autresInterventionIds = autres.length ? autres : null;
+      }
       const ex = parNumero.get(r.numero);
       if (ex) {
         garder(table, champs, ex);

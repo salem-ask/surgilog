@@ -3,13 +3,16 @@
 
 import { SORTES_FINANCES, SORTE_RECU, MONNAIES, DECIMALES_MONNAIE, PRECISIONS } from './modele.js';
 import { preparerNumerote, capaciteAtteinte, texteTropLong } from './carnets.js';
-import { normaliserDates, libelleQuand } from '../calculs/finances.js';
+import { normaliserDates, libelleQuand, interventionsDeLaLigne, liensTexteDe, champsLiens } from '../calculs/finances.js';
 import { estDateIso, finDeMois } from '../calculs/dates.js';
 import { nettoyer } from '../calculs/texte.js';
 import { horodatage } from '../outils/uuid.js';
 
 const valeurs = (c) => (c instanceof Map ? [...c.values()] : [...(c || [])]);
 const actif = (r) => r && !r.supprimeLe;
+
+/** Plus d'interventions pour une même ligne n'aurait pas de sens (et la case du classeur a une taille limitée). */
+export const LIENS_MAX = 50;
 
 /** Plus grand montant accepté (bien au-delà de tout montant réel, pour écarter une faute de frappe énorme). */
 export const MONTANT_MAX = 1e12;
@@ -48,7 +51,8 @@ export function texteMontantSaisie(montant) {
  * Brouillon de l'écran → ligne propre.
  * Brouillon : { id, sorte, montantTexte, monnaie, approximatif, precision, date (jour),
  *   mois ('aaaa-mm', précision Mois), moisDebut, moisFin ('aaaa-mm', précision Période),
- *   categorie, personne, interventionId, lienTexte, note }.
+ *   categorie, personne, interventionIds (tableau, version 1.6), liensTexte (liens du classeur introuvables), note }.
+ * Un ancien brouillon (interventionId, lienTexte) est encore accepté.
  */
 export function normaliserFinance(b) {
   const precision = PRECISIONS.includes(b.precision) ? b.precision : 'Jour';
@@ -83,9 +87,12 @@ export function normaliserFinance(b) {
     manque,
     categorie: nettoyer(b.categorie),
     personne: nettoyer(b.personne),
-    interventionId: b.interventionId || null,
-    // Lien du classeur qui ne correspond à aucune intervention : gardé tant qu'on n'en choisit pas une.
-    lienTexte: b.interventionId ? null : nettoyer(b.lienTexte),
+    // Interventions liées (version 1.6, plusieurs possibles) et liens du classeur introuvables, gardés
+    // tant qu'on ne les retire pas.
+    ...champsLiens(
+      Array.isArray(b.interventionIds) ? b.interventionIds : [b.interventionId],
+      Array.isArray(b.liensTexte) ? b.liensTexte : [nettoyer(b.lienTexte)],
+    ),
     note: nettoyer(b.note),
   };
 }
@@ -109,6 +116,9 @@ export function verifierFinance(b, etat, jour) {
     erreurs.push('Le dernier mois de la période est avant le premier.');
   }
   texteTropLong('Note', b.note, erreurs);
+  if (interventionsDeLaLigne(b).length + liensTexteDe(b).length > LIENS_MAX) {
+    erreurs.push(`Une ligne peut être reliée à ${LIENS_MAX} interventions au plus.`);
+  }
   if (!b.id) {
     const plein = capaciteAtteinte('FIN', etat.compteurs);
     if (plein) erreurs.push(plein);
@@ -124,6 +134,7 @@ export function preparerFinance(b, etat, maintenant = horodatage()) {
     date: b.date, precision: b.precision, fin: b.precision === 'Période' ? b.fin : null,
     sorte: b.sorte, montant: b.montant, monnaie: b.monnaie, approximatif: b.approximatif,
     categorie: b.categorie, personne: b.personne, interventionId: b.interventionId, lienTexte: b.lienTexte, note: b.note,
+    autresInterventionIds: b.autresInterventionIds ?? null, autresLiensTexte: b.autresLiensTexte ?? null,
   };
   const { enregistrement, compteurs, change } = preparerNumerote('finances', 'FIN', champs, b.id, etat, maintenant);
   return { finances: change ? [enregistrement] : [], compteurs, finance: enregistrement };
@@ -149,8 +160,8 @@ export function brouillonDepuisFinance(id, etat) {
     moisFin: precision === 'Période' ? cle(f.fin) : null,
     categorie: f.categorie ?? null,
     personne: f.personne ?? null,
-    interventionId: f.interventionId ?? null,
-    lienTexte: f.lienTexte ?? null,
+    interventionIds: interventionsDeLaLigne(f),
+    liensTexte: liensTexteDe(f),
     note: f.note ?? null,
   };
 }

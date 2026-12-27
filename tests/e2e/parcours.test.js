@@ -232,6 +232,44 @@ for (const appareil of ['telephone', 'ordinateur']) {
     assert.match(texteFinances, /\r\nFIN-00001;\d{2}\/\d{2}\/\d{4};;Jour;Reçu;20;USD;;Après une intervention;/);
     assert.match(texteFinances, /;Mois;Dépense;3500;CDF;Oui;Transport;/);
 
+    // Version 1.6 : une 2e intervention le même jour, puis une dépense reliée aux deux d'un coup
+    // (« Toutes celles du jour ») ; elle compte une seule fois, et sous chacune des deux interventions.
+    await page.goto(serveur.url + '#/nouvelle');
+    const changerIntervention = page.getByRole('button', { name: /^Changer nom de l’intervention/ });
+    if (await changerIntervention.count()) await changerIntervention.first().click();
+    await page.getByRole('button', { name: 'Aujourd’hui' }).click();
+    await page.getByRole('combobox', { name: /Nom de l’intervention/ }).fill('cholécyst');
+    await page.getByRole('option', { name: /^Cholécystectomie/ }).first().click();
+    await page.getByRole('button', { name: 'Observation', exact: true }).click();
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Opération enregistrée.*INT-000002/).waitFor();
+    await page.goto(serveur.url + '#/finances');
+    await page.getByRole('link', { name: '＋ J’ai dépensé' }).click();
+    await page.getByRole('textbox', { name: 'Montant' }).fill('6000');
+    await page.getByRole('button', { name: 'CDF', exact: true }).click();
+    await page.getByRole('button', { name: '＋ Toutes celles du jour (2)' }).click();
+    const liees = page.locator('.liens-choisis > li');
+    assert.equal(await liees.count(), 2);
+    await page.getByText(/Partagée entre 2 interventions : le montant est compté une seule fois/).waitFor();
+    assert.equal(await page.getByRole('button', { name: /Toutes celles du jour/ }).count(), 0);
+    // Retirer puis remettre une intervention.
+    await page.getByRole('button', { name: /^Retirer INT-000002/ }).click();
+    assert.equal(await liees.count(), 1);
+    await page.getByRole('button', { name: '＋ Toutes celles du jour (2)' }).click();
+    assert.equal(await liees.count(), 2);
+    assert.equal(await largeurDepassee(page), 0, 'la saisie avec deux interventions déborde sur le côté');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Enregistré \(FIN-00003\) : 6\s000 CDF/).waitFor();
+    await page.waitForURL(/#\/finances$/);
+    await page.locator('.ligne-lien', { hasText: 'FIN-00003' }).getByText(/Partagée entre 2 interventions/).waitFor();
+    // Comptée une seule fois : ≈ 3 500 (estimée) + 6 000 = ≈ 9 500 CDF dépensés ce mois-ci.
+    await page.locator('section', { hasText: 'Bilan financier' }).locator('.tuile', { hasText: 'dépensé' }).getByText(/≈\s9\s500\sCDF/).waitFor();
+    // Sous la 1re intervention : 2 lignes d'argent (le reçu et la dépense partagée).
+    await page.goto(adresseOperation);
+    await page.getByRole('link', { name: '2 lignes d’argent', exact: true }).click();
+    await page.waitForURL(/#\/finances\?intervention=/);
+    await page.getByText(/Une ligne partagée avec d’autres interventions compte ici en entier/).waitFor();
+
     // Le bilan de formation, lui, ne dit rien des finances.
     await page.goto(serveur.url + '#/rapport');
     await page.locator('.rapport').waitFor();

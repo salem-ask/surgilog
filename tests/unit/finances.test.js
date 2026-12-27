@@ -16,7 +16,7 @@ import {
 import { preparerModification, elementsDe, compterUtilisations } from '../../js/donnees/listes.js';
 import { garderAbsents, jeuVide, nouvelEnregistrement, listesParDefaut, TABLES } from '../../js/donnees/enregistrements.js';
 import { preparerRemplacement, preparerFusion } from '../../js/donnees/fusion.js';
-import { creerSauvegarde, texteSauvegarde, lireSauvegarde } from '../../js/donnees/sauvegarde.js';
+import { creerSauvegarde, texteSauvegarde, lireSauvegarde, VERSION_FORMAT } from '../../js/donnees/sauvegarde.js';
 import { MIGRATIONS } from '../../js/donnees/migrations.js';
 import { construireVue } from '../../js/calculs/calculs.js';
 import { contenuRapport } from '../../js/calculs/rapport.js';
@@ -245,7 +245,7 @@ test('choix de la période : adresse lue et écrite, mois en cours par défaut',
 test('CSV : colonnes, montant à virgule, estimation « Oui », formule neutralisée', () => {
   const { lignes } = carnetFinances();
   const avecNote = lignes.map((l) => (l.f.numero === 2 ? { ...l, f: { ...l.f, note: '=SOMME(A1)' } } : l));
-  const tab = lignesCsvFinances([...avecNote].reverse(), (id, lien) => (lien ? `${lien} (introuvable)` : null));
+  const tab = lignesCsvFinances([...avecNote].reverse(), (f) => (f.lienTexte ? [`${f.lienTexte} (introuvable)`] : []));
   assert.equal(tab[0][0], 'N°');
   const l3 = tab.find((r) => r[0] === 'FIN-00003');
   assert.deepEqual(l3.slice(1, 8), ['09/12/2026', null, 'Jour', 'Payé pour moi', '10,5', 'USD', null]);
@@ -255,7 +255,7 @@ test('CSV : colonnes, montant à virgule, estimation « Oui », formule neutrali
   assert.equal(l5[7], 'Oui');
   assert.equal(l5[11], PLUSIEURS_MOIS);
   assert.equal(tab.find((r) => r[0] === 'FIN-00004')[11], HORS_STAGE);
-  const texte = csvFinances(avecNote, () => null);
+  const texte = csvFinances(avecNote, () => []);
   assert.ok(texte.startsWith('\uFEFF'));
   assert.ok(texte.includes('\r\n'));
   assert.ok(texte.includes(";'=SOMME(A1)"));
@@ -340,9 +340,9 @@ test('sauvegarde : les finances sont gardées ; une sauvegarde d’avant 1.5 gar
   assert.equal(restaure.finances.length, 2);
   assert.ok(restaure.listes.some((e) => e.valeur === 'TEST Ma catégorie'));
 
-  // Un fichier plus récent (format 4) est refusé.
+  // Un fichier plus récent (format suivant) est refusé.
   const futur = JSON.parse(texte);
-  futur.versionFormat = 4;
+  futur.versionFormat = VERSION_FORMAT + 1;
   assert.ok(lireSauvegarde(JSON.stringify(futur), { versionBase: 2 }).erreurs.length > 0);
   // Un montant qui n'est pas un nombre est refusé.
   const faux = JSON.parse(texte);

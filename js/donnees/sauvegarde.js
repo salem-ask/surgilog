@@ -14,7 +14,10 @@ export const FORMAT_SAUVEGARDE = 'surgilog-sauvegarde';
 // Une sauvegarde de version 1 se relit telle quelle (ces champs sont alors vides).
 // Version 3 (app 1.5) : finances et listes de leurs catégories. Une sauvegarde plus ancienne n'en a pas :
 // à la restauration, l'app garde les siennes (tablesAbsentes, listesAbsentes).
-export const VERSION_FORMAT = 3;
+// Version 4 (app 1.6) : une ligne d'argent peut être reliée à plusieurs interventions
+// (autresInterventionIds, autresLiensTexte). Une sauvegarde de version 3 se relit (une seule intervention) ;
+// une app 1.5 refuse une sauvegarde de version 4 au lieu de perdre ces liens.
+export const VERSION_FORMAT = 4;
 
 /** Ce qu'une sauvegarde d'avant la version 3 ne contient pas. */
 export const ABSENTS_AVANT_V3 = Object.freeze({ tables: ['finances'], listes: ['categoriesDepenses', 'categoriesRecus'] });
@@ -64,7 +67,10 @@ const TYPES = {
   notes: { numero: 'NOT', date: 'date', interventionId: 'id' },
   evaluations: { numero: 'EVA', date: 'date' },
   stages: { numero: 'STG', debut: 'date', fin: 'date' },
-  finances: { numero: 'FIN', date: 'date', fin: 'date', montant: 'nombre', approximatif: 'booleen', interventionId: 'id' },
+  finances: {
+    numero: 'FIN', date: 'date', fin: 'date', montant: 'nombre', approximatif: 'booleen', interventionId: 'id',
+    autresInterventionIds: 'ids', autresLiensTexte: 'textes',
+  },
 };
 
 const NOM_TABLE = {
@@ -94,6 +100,8 @@ function verifierValeur(type, v) {
     case 'entier': return Number.isInteger(v) ? null : 'nombre entier attendu';
     case 'booleen': return typeof v === 'boolean' ? null : 'oui ou non attendu';
     case 'id': return typeof v === 'string' && v ? null : 'lien invalide';
+    case 'ids': return Array.isArray(v) && v.every((x) => typeof x === 'string' && x) ? null : 'liens invalides';
+    case 'textes': return Array.isArray(v) && v.every((x) => typeof x === 'string') ? null : 'textes invalides';
     case 'rubriques':
       return Array.isArray(v) && v.every(estTexteOuNull) ? null : 'rubriques invalides';
     default:

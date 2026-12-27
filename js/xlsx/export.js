@@ -71,15 +71,29 @@ const parOrdre = (a, b) => (a.ordre ?? 0) - (b.ordre ?? 0) || (a.numero ?? 0) - 
  * Prépare le contenu de chaque onglet : Map(clé d'onglet → Map(ligne → Map(colonne → cellule))).
  * Une cellule vaut { type: 'texte' | 'nombre', valeur } ou null (laisser vide).
  */
-function preparerOnglets(jeu) {
+/** Étiquette de chaque intervention (même supprimée : un geste peut encore la citer) : Map(id → texte). */
+function etiquettesInterventions(jeu) {
   const operations = new Map((jeu.operations || []).map((o) => [o.id, o]));
-  const interventions = actifs(jeu.interventions);
-
-  // Étiquette de chaque intervention (même supprimée : un geste peut encore la citer).
   const etiquettes = new Map();
   for (const i of jeu.interventions || []) {
     if (Number.isInteger(i.numero)) etiquettes.set(i.id, etiquetteIntervention(i.numero, operations.get(i.operationId)?.date, i.nom));
   }
+  return etiquettes;
+}
+
+/** Case « Autres interventions liées » (version 1.6) : une étiquette par ligne, puis les liens introuvables. */
+function texteAutresLiens(r, etiquettes) {
+  const textes = [
+    ...(Array.isArray(r.autresInterventionIds) ? r.autresInterventionIds : []).map((id) => etiquettes.get(id)).filter(Boolean),
+    ...(Array.isArray(r.autresLiensTexte) ? r.autresLiensTexte : []),
+  ];
+  return textes.length ? textes.join('\n') : null;
+}
+
+function preparerOnglets(jeu) {
+  const operations = new Map((jeu.operations || []).map((o) => [o.id, o]));
+  const interventions = actifs(jeu.interventions);
+  const etiquettes = etiquettesInterventions(jeu);
   const lien = (interventionId, lienTexte) => texte(etiquettes.get(interventionId) ?? lienTexte ?? null);
 
   // Interventions groupées par opération ; la 1re (ordre 0) porte la durée, les suivantes le lien.
@@ -115,6 +129,7 @@ function preparerOnglets(jeu) {
       for (const c of ONGLETS[cle].colonnes) {
         let cellule;
         if (c.champ === 'lien') cellule = lien(r.interventionId, r.lienTexte);
+        else if (c.champ === 'autresLiens') cellule = texte(texteAutresLiens(r, etiquettes));
         else if (c.champ === 'rubriques') cellule = texte(Array.isArray(r.rubriques) ? r.rubriques[c.rang] : null);
         else cellule = valeurCellule(c, r[c.champ]);
         valeurs.set(c.col, cellule);
@@ -188,13 +203,16 @@ export function verifierExport(jeu) {
       erreurs.push(`${lieu} : texte trop long pour une case du classeur (${nombre(valeur.length)} caractères, ${nombre(TEXTE_MAX)} au plus). Raccourcis-le.`);
     }
   };
+  const etiquettes = etiquettesInterventions(jeu);
   for (const [cle, def] of Object.entries(ONGLETS)) {
     for (const r of actifs(jeu[TABLE_ONGLET[cle]])) {
       const lieu = formaterNumero(def.numero, r.numero) || def.nom;
       for (const [k, v] of Object.entries(r)) {
         if (k === 'rubriques' && Array.isArray(v)) v.forEach((x) => verifierTexte(x, lieu));
+        else if (k === 'autresLiensTexte' || k === 'autresInterventionIds') continue;
         else verifierTexte(v, lieu);
       }
+      if (cle === 'finances') verifierTexte(texteAutresLiens(r, etiquettes), `${lieu} (autres interventions liées)`);
     }
   }
   if (erreurs.length > ERREURS_MAX) {

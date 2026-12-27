@@ -25,6 +25,47 @@ export const SANS_CATEGORIE = 'Sans catégorie';
 export const PLUSIEURS_MOIS = 'Sur plusieurs mois';
 export const SIGNE_APPROX = '≈';
 
+// ------------------------------------------------------------ interventions liées (version 1.6)
+
+/**
+ * Interventions reliées à une ligne, dans l'ordre (la 1re, puis les autres), sans doublon.
+ * Une ligne partagée entre plusieurs interventions compte une seule fois dans les totaux : son montant
+ * n'est jamais divisé ni multiplié.
+ */
+export function interventionsDeLaLigne(f) {
+  const ids = [f?.interventionId, ...(Array.isArray(f?.autresInterventionIds) ? f.autresInterventionIds : [])];
+  return [...new Set(ids.filter((id) => typeof id === 'string' && id))];
+}
+
+/** Vrai si la ligne est reliée à cette intervention (en 1re ou parmi les autres). */
+export function lieeA(f, interventionId) {
+  return Boolean(interventionId) && interventionsDeLaLigne(f).includes(interventionId);
+}
+
+/** Liens du classeur qui ne correspondent à aucune intervention (gardés tels quels). */
+export function liensTexteDe(f) {
+  const textes = [f?.lienTexte, ...(Array.isArray(f?.autresLiensTexte) ? f.autresLiensTexte : [])];
+  return [...new Set(textes.filter((t) => typeof t === 'string' && t.trim()))];
+}
+
+/**
+ * Range des liens choisis dans les champs d'une ligne : la 1re intervention dans interventionId,
+ * les suivantes dans autresInterventionIds ; un lien introuvable dans lienTexte seulement s'il n'y a
+ * aucune intervention (comme avant la version 1.6), sinon dans autresLiensTexte. Tableaux vides = null.
+ */
+export function champsLiens(ids = [], textes = []) {
+  const i = [...new Set((ids || []).filter((x) => typeof x === 'string' && x))];
+  const t = [...new Set((textes || []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
+  const lienTexte = i.length ? null : t[0] ?? null;
+  const autresTextes = i.length ? t : t.slice(1);
+  return {
+    interventionId: i[0] ?? null,
+    lienTexte,
+    autresInterventionIds: i.length > 1 ? i.slice(1) : null,
+    autresLiensTexte: autresTextes.length ? autresTextes : null,
+  };
+}
+
 // ------------------------------------------------------------ dates d'une ligne
 
 const moisDe = (dateIso) => dateIso.slice(0, 7);
@@ -347,17 +388,17 @@ export function resumeDuMois(finances, stages, jour) {
 
 export const COLONNES_FINANCES = Object.freeze([
   'N°', 'Date', 'Jusqu’au', 'Précision de la date', 'Sorte', 'Montant', 'Monnaie', 'Montant approximatif',
-  'Catégorie', 'Personne', 'Intervention liée', 'Stage', 'Note',
+  'Catégorie', 'Personne', 'Interventions liées', 'Stage', 'Note',
 ]);
 
 /** Montant pour Excel en français : virgule décimale (« 12,5 »), sans espace. */
 const montantCsv = (m) => (typeof m === 'number' ? String(m).replace('.', ',') : null);
 
 /**
- * Lignes du fichier CSV, dans l'ordre reçu. etiquette(interventionId, lienTexte) donne le texte
- * de l'intervention liée (« INT-000006 · 08/12/2026 · … »).
+ * Lignes du fichier CSV, dans l'ordre reçu. etiquettes(f) donne les textes des interventions liées
+ * (« INT-000006 · 08/12/2026 · … »), séparés par « ; » dans la colonne.
  */
-export function lignesCsvFinances(lignes, etiquette = () => null) {
+export function lignesCsvFinances(lignes, etiquettes = () => []) {
   const res = [[...COLONNES_FINANCES]];
   for (const l of lignes) {
     const f = l.f;
@@ -372,7 +413,7 @@ export function lignesCsvFinances(lignes, etiquette = () => null) {
       f.approximatif ? 'Oui' : null,
       f.categorie,
       f.personne,
-      etiquette(f.interventionId, f.lienTexte),
+      (etiquettes(f) || []).join(' ; ') || null,
       l.plusieursMois ? PLUSIEURS_MOIS : l.debut ? (l.stage ? nomStage(l.stage) : HORS_STAGE) : null,
       f.note,
     ]);
@@ -380,8 +421,8 @@ export function lignesCsvFinances(lignes, etiquette = () => null) {
   return res;
 }
 
-export function csvFinances(lignes, etiquette) {
-  return versCsv(lignesCsvFinances(lignes, etiquette));
+export function csvFinances(lignes, etiquettes) {
+  return versCsv(lignesCsvFinances(lignes, etiquettes));
 }
 
 /** Nom du fichier : surgilog-finances-AAAA-MM-JJ.csv */

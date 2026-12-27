@@ -11,7 +11,9 @@ import { normaliser } from '../calculs/texte.js';
  * 'oui' (case « Oui » ou vide, lue comme vrai ou faux).
  * ajoute (onglet) : onglet ajouté après la première version ; absent d'un ancien classeur.
  * ajoutee : colonne ajoutée après la première version du classeur ; un ancien classeur ne l'a pas
- * (en-tête vide) et s'importe quand même, la colonne étant alors lue comme vide.
+ * (en-tête vide) et s'importe quand même, la colonne étant alors lue comme vide. depuis : version de l'app
+ * qui l'a ajoutée (pour le message). champs : champs de l'app remplis par cette colonne, si ce n'est pas `champ`.
+ * type 'liens' : plusieurs étiquettes d'interventions dans une case, une par ligne (version 1.6).
  */
 export const ONGLETS = Object.freeze({
   registre: {
@@ -34,8 +36,8 @@ export const ONGLETS = Object.freeze({
       { col: 'N', entete: 'Résultat et observations', champ: 'resultat', type: 'texte' },
       { col: 'O', entete: 'Même opération que (facultatif)', champ: 'lien', type: 'lien' },
       // Colonnes ajoutées en version 1.4, après les colonnes calculées P à T.
-      { col: 'U', entete: 'Traitement peropératoire', champ: 'traitementPer', type: 'texte', ajoutee: true },
-      { col: 'V', entete: 'Traitement postopératoire', champ: 'traitementPost', type: 'texte', ajoutee: true },
+      { col: 'U', entete: 'Traitement peropératoire', champ: 'traitementPer', type: 'texte', ajoutee: true, depuis: '1.4' },
+      { col: 'V', entete: 'Traitement postopératoire', champ: 'traitementPost', type: 'texte', ajoutee: true, depuis: '1.4' },
     ],
   },
   gestes: {
@@ -64,7 +66,7 @@ export const ONGLETS = Object.freeze({
         'Surveillance postopératoire', 'Points essentiels à retenir', 'Références bibliographiques',
       ].map((entete, i) => ({ col: String.fromCharCode(67 + i), entete, champ: 'rubriques', rang: i, type: 'texte' })),
       // Colonne ajoutée en version 1.4, après les colonnes calculées Q et R.
-      { col: 'S', entete: 'Règles d’or', champ: 'reglesOr', type: 'texte', ajoutee: true },
+      { col: 'S', entete: 'Règles d’or', champ: 'reglesOr', type: 'texte', ajoutee: true, depuis: '1.4' },
     ],
   },
   notes: {
@@ -128,6 +130,11 @@ export const ONGLETS = Object.freeze({
       { col: 'J', entete: 'Personne', champ: 'personne', type: 'texte' },
       { col: 'K', entete: 'Intervention liée (facultatif)', champ: 'lien', type: 'lien' },
       { col: 'L', entete: 'Note', champ: 'note', type: 'texte' },
+      // Colonne ajoutée en version 1.6 : les autres interventions de la ligne (le montant n'est compté qu'une fois).
+      {
+        col: 'M', entete: 'Autres interventions liées (une par ligne)', champ: 'autresLiens', type: 'liens',
+        ajoutee: true, depuis: '1.6', champs: ['autresInterventionIds', 'autresLiensTexte'],
+      },
     ],
   },
 });

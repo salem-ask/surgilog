@@ -2,6 +2,8 @@
 // #/finances : bilan d'une période (mois, année, stage, toute la formation), répartitions, liste des lignes,
 // export CSV et bilan financier à imprimer ; #/finances?intervention=<id> : les lignes d'une intervention.
 // #/finance (nouvelle ligne ; ?sorte=…&intervention=<id> depuis une opération), #/finance/<id> (modifier).
+// Version 1.6 : une ligne peut être reliée à plusieurs interventions ; son montant n'est jamais divisé
+// ni compté deux fois (une seule fois dans le bilan, en entier sur chaque intervention liée).
 // Ces données restent sur le téléphone : elles ne vont JAMAIS dans le bilan de formation (rapport PDF).
 
 import { etat, ecrire, lireMeta, metaCompteurs, surChangement } from '../donnees/depot.js';
@@ -18,11 +20,12 @@ import {
   lignesFinances, choixFinancesParDefaut, lireChoixFinances, parametresChoixFinances, bornesChoixFinances,
   lignesDeLaPeriode, totauxFinances, texteSomme, texteMontantLigne, contientEstimation, libelleQuand,
   parCategorie, parMois, parPersonne, parStage, csvFinances, nomFichierCsvFinances, PERIODES_FINANCES, SIGNE_APPROX,
+  interventionsDeLaLigne, liensTexteDe, lieeA,
 } from '../calculs/finances.js';
 import { stagesDates, stageDe, nomStage, datesStage, HORS_STAGE } from '../calculs/stages.js';
 import { aujourdhui, ajouterJours, estDateIso } from '../calculs/dates.js';
 import { correspond } from '../calculs/texte.js';
-import { h, remplacer, idUnique, nombre, pluriel } from '../ui/dom.js';
+import { h, remplacer, idUnique, nombre, pluriel, annoncer } from '../ui/dom.js';
 import { champRecherche, menuListe, confirmer, toast, message, dialogue } from '../ui/composants.js';
 import { telecharger } from '../ui/fichiers.js';
 import { valeursListe, vueActuelle, ajouterDansListe, etiquetteIntervention, titre } from './commun.js';
@@ -52,13 +55,19 @@ function badgeSorte(sorte) {
   return h('span', { class: CLASSES_SORTES[sorte] || 'badge' }, LIBELLES_SORTES[sorte] || sorte);
 }
 
-/** Texte de l'intervention liée à une ligne (pour l'affichage, la recherche et le CSV). */
-function texteIntervention(f, vue) {
-  if (f.interventionId) {
-    const ligne = vue.lignesParId.get(f.interventionId);
-    return ligne ? etiquetteIntervention(ligne) : 'Intervention supprimée';
-  }
-  return f.lienTexte ? `${f.lienTexte} (introuvable)` : null;
+/**
+ * Textes des interventions liées à une ligne (pour l'affichage, la recherche et le CSV) :
+ * étiquettes complètes (« INT-… · date · nom »), ou seulement les noms (court : true, liste des lignes).
+ */
+function textesInterventions(f, vue, { court = false } = {}) {
+  return [
+    ...interventionsDeLaLigne(f).map((id) => {
+      const ligne = vue.lignesParId.get(id);
+      if (!ligne) return 'Intervention supprimée';
+      return court ? ligne.nom || etiquetteIntervention(ligne) : etiquetteIntervention(ligne);
+    }),
+    ...liensTexteDe(f).map((t) => `${t} (introuvable)`),
+  ];
 }
 
 /** Valeur d'une tuile : un montant par ligne (CDF, puis USD), ou 0. */
@@ -94,7 +103,8 @@ const COLONNES_TROIS = [['depense', 'Dépensé'], ['recu', 'Reçu'], ['payePourM
 
 function ligneFinance(l, vue) {
   const f = l.f;
-  const intervention = texteIntervention(f, vue);
+  const liees = textesInterventions(f, vue);
+  const noms = liees.length > 1 ? textesInterventions(f, vue, { court: true }) : [];
   return h('li', {}, h('a', { class: 'ligne-lien', href: `#/finance/${f.id}`, 'aria-label': `Modifier la ligne ${formaterNumero('FIN', f.numero)}` },
     h('div', { class: 'ligne-lien-entete' },
       h('span', { class: 'ligne-lien-titre' }, texteMontantLigne(f)),
@@ -102,8 +112,16 @@ function ligneFinance(l, vue) {
     h('div', { class: 'discret' }, [libelleQuand(f), f.categorie, f.personne].filter(Boolean).join(' · '), ' · ',
       h('span', { class: 'sans-coupure' }, formaterNumero('FIN', f.numero))),
     !l.complete ? h('div', {}, h('span', { class: 'badge badge-erreur' }, 'À compléter : pas comptée')) : null,
-    intervention ? h('div', { class: 'discret' }, `Intervention : ${intervention}`) : null,
+    liees.length === 1 ? h('div', { class: 'discret' }, `Intervention : ${liees[0]}`) : null,
+    liees.length > 1 ? h('div', { class: 'discret' }, h('strong', {}, `Partagée entre ${liees.length} interventions`), ` : ${noms.join(', ')}`) : null,
     f.note ? h('p', { class: 'apercu' }, f.note) : null));
+}
+
+/** Interventions de l'opération d'une ligne du journal, celle-ci en premier, puis dans l'ordre de l'opération. */
+function interventionsDeLOperation(vue, ligne) {
+  const autres = vue.lignes.filter((l) => l.operation.id === ligne.operation.id && l.id !== ligne.id)
+    .sort((a, b) => (a.intervention.ordre ?? 0) - (b.intervention.ordre ?? 0) || (a.numero || 0) - (b.numero || 0));
+  return [ligne.id, ...autres.map((l) => l.id)];
 }
 
 /** Années proposées dans les menus : de l'année avant le début de la formation à l'année prochaine. */
@@ -142,8 +160,7 @@ async function exporterCsv(lignes, vue, libelle) {
     ],
   });
   if (ok !== true) return;
-  const etiquette = (id, lienTexte) => texteIntervention({ interventionId: id, lienTexte }, vue);
-  telecharger(nom, csvFinances([...lignes].reverse(), etiquette), 'text/csv;charset=utf-8');
+  telecharger(nom, csvFinances([...lignes].reverse(), (f) => textesInterventions(f, vue)), 'text/csv;charset=utf-8');
   toast('Fichier CSV enregistré.');
 }
 
@@ -180,7 +197,7 @@ export const ecranFinances = {
       const vue = vueActuelle();
       const lignes = lignesFinances(etat.finances, vue.stages);
       if (interventionId) {
-        const liees = lignes.filter((l) => l.f.interventionId === interventionId);
+        const liees = lignes.filter((l) => lieeA(l.f, interventionId));
         calcul = {
           vue, toutes: liees, bornes: { libelle: 'Toute la formation' },
           comptees: liees.filter((l) => l.complete), aCheval: [], incompletes: liees.filter((l) => !l.complete),
@@ -249,6 +266,9 @@ export const ecranFinances = {
             texteSomme(t.cout, { vide: '0' }),
             h('span', { class: 'discret' }, ' (dépensé + payé pour moi)')),
           estimation ? h('p', { class: 'aide' }, `${SIGNE_APPROX} : le total contient des montants approximatifs.`) : null,
+          interventionId && comptees.some((l) => interventionsDeLaLigne(l.f).length + liensTexteDe(l.f).length > 1)
+            ? h('p', { class: 'aide' }, 'Une ligne partagée avec d’autres interventions compte ici en entier ; dans ton bilan financier, elle ne compte qu’une seule fois.')
+            : null,
           aCheval.length ? message('info', null, [
             `${pluriel(aCheval.length, 'estimation')} sur plusieurs mois ${aCheval.length > 1 ? 'touchent' : 'touche'} aussi cette période sans y tenir tout entière : ${aCheval.length > 1 ? 'elles ne sont pas comptées' : 'elle n’est pas comptée'} ici (seulement dans les périodes qui la contiennent, comme « Toute la formation »).`,
             ...aCheval.map((l) => `${libelleQuand(l.f)} : ${texteMontantLigne(l.f)}${l.f.categorie ? ` (${l.f.categorie})` : ''}`),
@@ -285,7 +305,7 @@ export const ecranFinances = {
           if (!recherche.trim()) return true;
           const f = l.f;
           const texte = [f.categorie, f.personne, f.note, f.sorte, LIBELLES_SORTES[f.sorte], f.monnaie, libelleQuand(f),
-            texteMontantLigne(f), formaterNumero('FIN', f.numero), texteIntervention(f, vue)].filter(Boolean).join(' ');
+            texteMontantLigne(f), formaterNumero('FIN', f.numero), ...textesInterventions(f, vue)].filter(Boolean).join(' ');
           return correspond(texte, recherche);
         }),
       };
@@ -405,6 +425,97 @@ function champMois(etiquette, valeur, annees, surChoix) {
     h('div', { class: 'ligne-champs ligne-mois' }, mois, annee));
 }
 
+/**
+ * Interventions liées à une ligne (version 1.6) : plusieurs possibles. Chacune est montrée avec un ✕
+ * pour la retirer ; la recherche en ajoute d'autres ; « ＋ Toutes celles du jour » ajoute d'un coup les
+ * interventions de la date choisie. Un lien du classeur introuvable reste montré tant qu'on ne le retire pas.
+ * jour() : la date de la ligne (un jour précis), ou null. surChangement(ids, textes) après chaque changement.
+ */
+function champInterventions({ vue, ids, textes, jour, surChangement }) {
+  let choisis = [...ids];
+  let introuvables = [...textes];
+  const parEtiquette = new Map(vue.lignes.map((l) => [etiquetteIntervention(l), l]));
+  const idEt = idUnique('liens');
+  const zoneChoisis = h('div');
+  const zoneAide = h('div');
+  const zoneJour = h('div', { class: 'raccourcis' });
+  const prevenir = () => surChangement([...choisis], [...introuvables]);
+  const disponibles = () => vue.lignes.filter((l) => !choisis.includes(l.id));
+  const sousTexte = (l) => [l.specialite, l.etablissement].filter(Boolean).join(' · ');
+
+  const recherche = champRecherche({
+    etiquette: 'Ajouter une intervention',
+    placeholder: 'Nom, date ou INT-…',
+    elements: () => disponibles().map((l) => ({ valeur: etiquetteIntervention(l), sousTexte: sousTexte(l) })),
+    recents: () => disponibles().slice(0, 6).map(etiquetteIntervention),
+    maxPuces: 3,
+    surChoix: (v) => {
+      if (!v) return;
+      const l = parEtiquette.get(v);
+      if (l && !choisis.includes(l.id)) choisis.push(l.id);
+      recherche.definir(null);
+      prevenir();
+      rendre();
+      recherche.focus();
+    },
+  });
+
+  function rendre() {
+    const elements = [
+      ...choisis.map((id) => {
+        const l = vue.lignesParId.get(id);
+        return {
+          texte: l ? etiquetteIntervention(l) : 'Intervention supprimée du journal',
+          sous: l ? l.specialite : 'Tu peux la retirer.',
+          retirer: () => { choisis = choisis.filter((x) => x !== id); },
+        };
+      }),
+      ...introuvables.map((t) => ({
+        texte: t,
+        sous: 'Dans le classeur : intervention introuvable. Retire-la une fois la bonne choisie.',
+        retirer: () => { introuvables = introuvables.filter((x) => x !== t); },
+      })),
+    ];
+    remplacer(zoneChoisis, elements.length ? h('ul', { class: 'liens-choisis', 'aria-labelledby': idEt }, elements.map((e) => h('li', { class: 'choisi' },
+      h('div', {}, h('strong', {}, e.texte), e.sous ? h('span', { class: 'sous-texte' }, e.sous) : null),
+      h('button', {
+        type: 'button', class: 'bouton-retirer', 'aria-label': `Retirer ${e.texte}`,
+        onclick: () => { e.retirer(); prevenir(); rendre(); recherche.focus(); annoncer(`Retirée : ${e.texte}`); },
+      }, '✕')))) : null);
+    remplacer(zoneAide, elements.length > 1
+      ? h('p', { class: 'aide' }, `Partagée entre ${elements.length} interventions : le montant est compté une seule fois dans ton bilan, il n’est pas divisé.`)
+      : null);
+    majJour();
+  }
+
+  /** Raccourci : les interventions du jour de la ligne qui ne sont pas encore choisies. */
+  function majJour() {
+    const d = jour();
+    const duJour = d ? vue.lignes.filter((l) => l.date === d).sort((a, b) => (a.numero || 0) - (b.numero || 0)) : [];
+    const manquantes = duJour.filter((l) => !choisis.includes(l.id));
+    if (!manquantes.length) { remplacer(zoneJour); return; }
+    const texte = duJour.length > 1 ? `＋ Toutes celles du jour (${duJour.length})` : `＋ Celle du jour : ${duJour[0].nom || 'intervention'}`;
+    remplacer(zoneJour, h('button', {
+      type: 'button', class: 'puce puce-jour',
+      onclick: () => {
+        choisis.push(...manquantes.map((l) => l.id));
+        prevenir();
+        rendre();
+        recherche.focus();
+        annoncer(`${pluriel(manquantes.length, 'intervention ajoutée', 'interventions ajoutées')}.`);
+      },
+    }, texte));
+  }
+
+  rendre();
+  return {
+    element: h('div', { class: 'champ liens-interventions' },
+      h('span', { class: 'etiquette', id: idEt }, 'Interventions liées', h('span', { class: 'facultatif' }, ' (facultatif)')),
+      zoneChoisis, zoneAide, zoneJour, recherche.element),
+    majJour,
+  };
+}
+
 export const ecranFinance = {
   afficher(conteneur, { params, requete }) {
     const id = params[0] || null;
@@ -435,7 +546,8 @@ export const ecranFinance = {
         id: null, sorte, montantTexte: '', monnaie: MONNAIES.includes(memoire.monnaie) ? memoire.monnaie : 'CDF',
         approximatif: false, precision: 'Jour', date: ligneDepart?.date || jour, mois: null, moisDebut: null, moisFin: null,
         categorie: categorieDepart, personne: ligneDepart?.encadreur || null,
-        interventionId: ligneDepart?.id || null, lienTexte: null, note: null,
+        // Depuis une opération : toutes ses interventions, celle de départ en premier (on retire les autres au besoin).
+        interventionIds: ligneDepart ? interventionsDeLOperation(vue, ligneDepart) : [], liensTexte: [], note: null,
       };
     }
     // Où revenir : l'opération si la ligne a été commencée depuis elle, sinon la liste.
@@ -492,9 +604,11 @@ export const ecranFinance = {
       });
 
       // --- quand
+      let liens = null;
       const zoneQuand = h('div');
       const zoneStage = h('p', { class: 'aide', 'aria-live': 'polite' });
       const majStage = () => {
+        liens?.majJour();
         if (!stages.length) { remplacer(zoneStage); return; }
         let ref = null;
         if (brouillon.precision === 'Jour' && estDateIso(brouillon.date)) ref = brouillon.date;
@@ -570,33 +684,13 @@ export const ecranFinance = {
         surAjout: () => ajouterDansListe('encadreurs'),
         aide: 'Un encadreur, ou une autre personne ajoutée à la liste des encadreurs.',
       });
-      const parEtiquette = new Map(vue.lignes.map((l) => [etiquetteIntervention(l), l]));
-      const ligneLiee = brouillon.interventionId ? vue.lignesParId.get(brouillon.interventionId) : null;
-      const zoneLien = h('div');
-      const majLien = () => {
-        if (brouillon.interventionId && !ligneLiee && !brouillon.choisieIci) {
-          remplacer(zoneLien, h('p', { class: 'aide' }, 'L’intervention liée a été supprimée du journal. Tu peux en choisir une autre.'));
-        } else if (!brouillon.interventionId && brouillon.lienTexte) {
-          remplacer(zoneLien, h('p', { class: 'aide' }, `Dans le classeur : « ${brouillon.lienTexte} » (intervention introuvable). Choisis l’intervention pour la relier.`));
-        } else remplacer(zoneLien);
-      };
-      const intervention = champRecherche({
-        etiquette: 'Intervention liée',
-        facultatif: true,
-        placeholder: 'Nom, date ou INT-…',
-        elements: () => vue.lignes.map((l) => ({ valeur: etiquetteIntervention(l), sousTexte: [l.specialite, l.etablissement].filter(Boolean).join(' · ') })),
-        recents: () => vue.lignes.slice(0, 6).map(etiquetteIntervention),
-        maxPuces: 3,
-        valeur: ligneLiee ? etiquetteIntervention(ligneLiee) : null,
-        surChoix: (v) => {
-          const l = v ? parEtiquette.get(v) : null;
-          brouillon.interventionId = l ? l.id : null;
-          if (l) { brouillon.lienTexte = null; brouillon.choisieIci = true; }
-          majLien();
-          changement();
-        },
+      liens = champInterventions({
+        vue,
+        ids: brouillon.interventionIds || [],
+        textes: brouillon.liensTexte || [],
+        jour: () => (brouillon.precision === 'Jour' && estDateIso(brouillon.date) ? brouillon.date : null),
+        surChangement: (ids, textes) => { brouillon.interventionIds = ids; brouillon.liensTexte = textes; changement(); },
       });
-      majLien();
       const idNote = idUnique('note');
       const note = h('textarea', { id: idNote, rows: 3, class: 'texte-extensible', oninput: () => { brouillon.note = note.value; changement(); } });
       note.value = brouillon.note || '';
@@ -630,9 +724,9 @@ export const ecranFinance = {
           if (encore) {
             // On garde la sorte, la monnaie, la catégorie et la date : pratique pour noter plusieurs dépenses d'un coup.
             brouillon = {
-              ...brouillon, montantTexte: '', note: null, choisieIci: false,
+              ...brouillon, montantTexte: '', note: null,
               personne: ligneDepart ? brouillon.personne : null,
-              interventionId: ligneDepart ? brouillon.interventionId : null, lienTexte: null,
+              interventionIds: ligneDepart ? brouillon.interventionIds : [], liensTexte: [],
             };
             rendre();
             conteneur.querySelector(`#${CSS.escape(idMontantCourant)}`)?.focus();
@@ -691,8 +785,7 @@ export const ecranFinance = {
           h('h2', {}, 'Détails', h('span', { class: 'facultatif' }, ' (facultatif)')),
           categorie.element,
           personne.element,
-          intervention.element,
-          zoneLien,
+          liens.element,
           h('div', { class: 'champ' },
             h('label', { for: idNote }, 'Note', h('span', { class: 'facultatif' }, ' (facultatif)')),
             note,

@@ -10,7 +10,7 @@ import {
   NIVEAUX_PARTICIPATION, NIVEAUX_COMPETENCE, LISTES, NOMS_LISTES, DATE_DEBUT_DEFAUT, formaterNumero, lireNumero,
   SORTES_FINANCES, MONNAIES, PRECISIONS,
 } from '../donnees/modele.js';
-import { normaliserDates } from '../calculs/finances.js';
+import { normaliserDates, champsLiens } from '../calculs/finances.js';
 import {
   TABLES, nouvelEnregistrement, elementListe, listesParDefaut, compteursAJour,
 } from '../donnees/enregistrements.js';
@@ -209,9 +209,10 @@ function lireLignes(ctx, def, feuille) {
   const absentes = def.colonnes.filter((c) => !colonnes.includes(c));
   if (absentes.length) {
     const table = TABLE_DE_L_ONGLET.get(def);
-    ctx.champsAbsents[table] = [...(ctx.champsAbsents[table] || []), ...absentes.map((c) => c.champ)];
+    ctx.champsAbsents[table] = [...(ctx.champsAbsents[table] || []), ...absentes.flatMap((c) => c.champs || [c.champ])];
     const noms = absentes.map((c) => `« ${c.entete} »`).join(', ');
-    ctx.avertissements.push(`Onglet « ${def.nom} » : pas de colonne ${noms} (classeur d’avant la version 1.4 de l’app). Avec « Fusionner », ce que l’app a déjà dans ${absentes.length > 1 ? 'ces cases' : 'cette case'} est gardé.`);
+    const depuis = absentes.map((c) => c.depuis || '1.4').sort()[0];
+    ctx.avertissements.push(`Onglet « ${def.nom} » : pas de colonne ${noms} (classeur d’avant la version ${depuis} de l’app). Avec « Fusionner », ce que l’app a déjà dans ${absentes.length > 1 ? 'ces cases' : 'cette case'} est gardé.`);
   }
   const resultat = [];
   const vus = new Map();
@@ -424,6 +425,15 @@ function construireSimples(ctx, lignes, table, def, interventions = null) {
       }
       delete v.lien;
     }
+    if ('autresLiens' in v) {
+      // Version 1.6 : les autres interventions de la ligne, une étiquette par ligne de la case.
+      const { ids, textes } = lireAutresLiens(ctx, l, v.autresLiens, interventions);
+      Object.assign(champs, champsLiens(
+        [champs.interventionId, ...ids],
+        [champs.lienTexte, ...textes],
+      ));
+      delete v.autresLiens;
+    }
     if (def === ONGLETS.evaluations && v.niveau && !NIVEAUX_COMPETENCE.includes(v.niveau)) {
       ctx.avertissements.push(`${l.lieu} : niveau de compétence inconnu « ${v.niveau} » (gardé, à corriger).`);
     }
@@ -431,6 +441,32 @@ function construireSimples(ctx, lignes, table, def, interventions = null) {
     if (def === ONGLETS.finances) verifierFinanceImportee(ctx, l, v);
     table.push(nouvelEnregistrement({ ...champs, ...v }, ctx.maintenant));
   }
+}
+
+/**
+ * Case « Autres interventions liées » : une étiquette « INT-000007 · 08/12/2026 · … » par ligne
+ * (ou plusieurs numéros sur une même ligne, séparés par n'importe quoi). Renvoie les interventions
+ * trouvées et, tels quels, les liens introuvables (avec un avertissement).
+ */
+function lireAutresLiens(ctx, l, texte, interventions) {
+  const ids = [];
+  const textes = [];
+  if (!texte) return { ids, textes };
+  const introuvable = (t) => {
+    textes.push(t);
+    ctx.avertissements.push(`${l.lieu} : intervention introuvable dans « Autres interventions liées » (« ${t.slice(0, 60)} ») : le lien est gardé tel quel.`);
+  };
+  for (const ligne of String(texte).split('\n').map((x) => x.trim()).filter(Boolean)) {
+    const numeros = [...ligne.matchAll(/INT-\d{6}/gi)].map((m) => m[0].toUpperCase());
+    if (!numeros.length) { introuvable(ligne); continue; }
+    for (const brut of numeros) {
+      const n = lireNumero('INT', brut);
+      const itv = n && interventions ? interventions.get(n) : null;
+      if (itv) ids.push(itv.id);
+      else introuvable(numeros.length === 1 ? ligne : brut);
+    }
+  }
+  return { ids, textes };
 }
 
 /** Une valeur parmi celles prévues, sans tenir compte des accents ni des majuscules (ou null). */

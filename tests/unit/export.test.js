@@ -50,7 +50,12 @@ function forme(jeu) {
     fiches: actifs(jeu.fiches).map(sansTech).sort(parNumero),
     evaluations: actifs(jeu.evaluations).map(sansTech).sort(parNumero),
     stages: actifs(jeu.stages).map(sansTech).sort(parNumero),
-    finances: actifs(jeu.finances).map((f) => ({ ...sansTech(f), interventionId: numeroIntervention.get(f.interventionId) ?? null })).sort(parNumero),
+    finances: actifs(jeu.finances).map((f) => ({
+      ...sansTech(f),
+      interventionId: numeroIntervention.get(f.interventionId) ?? null,
+      autresInterventionIds: f.autresInterventionIds ? f.autresInterventionIds.map((id) => numeroIntervention.get(id) ?? null) : null,
+      autresLiensTexte: f.autresLiensTexte ?? null,
+    })).sort(parNumero),
     dateDebut: jeu.reglages.dateDebut,
     compteurs: jeu.compteurs,
   };
@@ -108,8 +113,10 @@ function carnetApp() {
   const fin = (champs) => n({ precision: 'Jour', fin: null, approximatif: false, categorie: null, personne: null,
     interventionId: null, lienTexte: null, note: null, ...champs });
   jeu.finances.push(
+    // Version 1.6 : partagée entre trois interventions (et un lien du classeur introuvable, gardé).
     fin({ numero: 1, date: '2026-12-10', sorte: 'Reçu', montant: 20, monnaie: 'USD', categorie: 'Après une intervention',
-      personne: 'TEST Dr B', interventionId: i1.id, note: 'TEST = merci' }),
+      personne: 'TEST Dr B', interventionId: i1.id, note: 'TEST = merci',
+      autresInterventionIds: [i2.id, i3.id], autresLiensTexte: ['INT-000098 · 01/01/2026 · Inconnue'] }),
     fin({ numero: 2, date: '2026-12-10', sorte: 'Dépense', montant: 5000, monnaie: 'CDF', categorie: 'Transport' }),
     fin({ numero: 3, date: '2026-10-01', precision: 'Mois', sorte: 'Payé pour moi', montant: 12.5, monnaie: 'USD', approximatif: true }),
     { ...fin({ numero: 4, date: '2026-12-11', sorte: 'Dépense', montant: 1, monnaie: 'USD' }), supprimeLe: MAINTENANT },
@@ -152,6 +159,8 @@ test('aller-retour : carnet saisi dans l’app (opération à plusieurs interven
   const fin = await (await ouvrirClasseur(octets)).lireOnglet(ONGLETS.finances.nom);
   assert.equal(fin.cellules.get('E2'), 'Reçu');
   assert.equal(fin.cellules.get('K2'), lien);
+  assert.equal(fin.cellules.get('M2'), 'INT-000004 · 10/12/2026 · Appendicectomie\nINT-000007 · 10/12/2026 · Nom hors liste TEST\nINT-000098 · 01/01/2026 · Inconnue');
+  assert.equal(fin.cellules.get('M3'), undefined);
   assert.equal(fin.cellules.get('F4'), 12.5);
   assert.equal(fin.cellules.get('H4'), 'Oui');
   assert.equal(fin.cellules.get('H2'), undefined);
