@@ -10,7 +10,8 @@ import {
   NIVEAUX_PARTICIPATION, NIVEAUX_COMPETENCE, LISTES, NOMS_LISTES, DATE_DEBUT_DEFAUT, formaterNumero, lireNumero,
   SORTES_FINANCES, MONNAIES, PRECISIONS,
 } from '../donnees/modele.js';
-import { normaliserDates, champsLiens } from '../calculs/finances.js';
+import { normaliserDates, champsLiens, enCentimes, formaterMontant } from '../calculs/finances.js';
+import { lireMontant } from '../donnees/finances.js';
 import {
   TABLES, nouvelEnregistrement, elementListe, listesParDefaut, compteursAJour,
 } from '../donnees/enregistrements.js';
@@ -40,8 +41,9 @@ function echec(erreurs) {
  * classeur : résultat de ouvrirClasseur.
  * Renvoie { erreurs, avertissements, jeu, resume, dateDebutLue, champsAbsents, absents }. jeu est null s'il y a une erreur.
  * champsAbsents : { table: [champs] }, champs des colonnes que le classeur n'a pas (ex. { interventions: ['traitementPer'] }).
- * absents : { tables, listes } que le classeur n'a pas du tout (classeur d'avant la version 1.5 : finances et
- * leurs catégories) ; pour « Remplacer tout », l'app garde alors les siens.
+ * absents : { tables, listes, communes } que le classeur n'a pas du tout (classeur d'avant la version 1.5 :
+ * finances et leurs catégories ; d'avant la version 1.7 : communes des établissements) ; pour
+ * « Remplacer tout », l'app garde alors les siens.
  */
 export async function importerClasseur(classeur, { maintenant = horodatage() } = {}) {
   const ctx = {
@@ -51,7 +53,7 @@ export async function importerClasseur(classeur, { maintenant = horodatage() } =
     maintenant,
     // Champs que le classeur n'a pas (colonnes ajoutées depuis) : la fusion garde ceux de l'app.
     champsAbsents: {},
-    absents: { tables: [], listes: [] },
+    absents: { tables: [], listes: [], communes: false },
   };
 
   const nomRegistre = trouverOnglet(classeur.onglets, ONGLETS.registre.nom);
@@ -439,6 +441,10 @@ function construireSimples(ctx, lignes, table, def, interventions = null) {
     }
     if (def === ONGLETS.fiches && !v.rubriques) v.rubriques = new Array(14).fill(null);
     if (def === ONGLETS.finances) verifierFinanceImportee(ctx, l, v);
+    if ('centresChoisis' in v) {
+      Object.assign(champs, lireCentresChoisis(ctx, l, v.centresChoisis, v));
+      delete v.centresChoisis;
+    }
     table.push(nouvelEnregistrement({ ...champs, ...v }, ctx.maintenant));
   }
 }
@@ -507,6 +513,38 @@ function verifierFinanceImportee(ctx, l, v) {
   }
 }
 
+/**
+ * Case « Centres choisis » (version 1.7) : un centre par ligne de la case, suivi ou non de « : montant »
+ * (« TEST Hôpital A : 30 000 »). Sans montants : le montant de la ligne est partagé à parts égales.
+ * Des montants incomplets ou dont la somme ne fait pas le montant de la ligne ne sont pas gardés.
+ */
+function lireCentresChoisis(ctx, l, texte, v) {
+  const vide = { centres: null, partsCentres: null };
+  if (!texte) return vide;
+  const centres = [];
+  const montants = [];
+  for (const brut of String(texte).split(/[\n;]/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^(.*?)\s*:\s*([\d\s.,\u00a0\u202f']+)\s*(?:CDF|FC|USD|\$)?\s*$/i.exec(brut);
+    const nom = (m ? m[1] : brut).trim();
+    if (!nom || centres.includes(nom)) continue;
+    centres.push(nom);
+    montants.push(m ? lireMontant(m[2], v.monnaie).valeur : null);
+  }
+  if (!centres.length) return vide;
+  const avecMontant = montants.filter((x) => x !== null);
+  if (!avecMontant.length || centres.length < 2) return { centres, partsCentres: null };
+  const somme = avecMontant.reduce((t, x) => t + enCentimes(x), 0);
+  const attendu = typeof v.montant === 'number' ? enCentimes(v.montant) : null;
+  if (avecMontant.length < centres.length || somme !== attendu) {
+    const pourquoi = avecMontant.length < centres.length
+      ? 'certains centres n’ont pas de montant'
+      : `leur somme (${formaterMontant(somme, v.monnaie || 'CDF')}) ne fait pas le montant de la ligne`;
+    ctx.avertissements.push(`${l.lieu} : montants des « Centres choisis » non gardés (${pourquoi}) : le montant est partagé à parts égales.`);
+    return { centres, partsCentres: null };
+  }
+  return { centres, partsCentres: montants };
+}
+
 // ------------------------------------------------------------ paramètres
 
 function lireParametres(ctx, feuille) {
@@ -522,6 +560,15 @@ function lireParametres(ctx, feuille) {
 
   const listes = [];
   const manquantes = [];
+  // Commune des établissements (version 1.7, colonne AA) : un ancien classeur ne l'a pas, l'app garde les siennes.
+  const enteteCommune = entetes.get(PARAMETRES.communeEtablissement);
+  const avecCommunes = cleTexte(enteteCommune) === cleTexte(PARAMETRES.enteteCommune);
+  if (!avecCommunes) {
+    ctx.absents.communes = true;
+    ctx.avertissements.push(cleTexte(enteteCommune) === ''
+      ? `09 Paramètres : pas de colonne « ${PARAMETRES.enteteCommune} » (classeur d’avant la version 1.7 de l’app) : les communes notées dans l’app sont gardées.`
+      : `09 Paramètres : en colonne ${PARAMETRES.communeEtablissement}, l’en-tête « ${PARAMETRES.enteteCommune} » est attendu (trouvé : « ${afficherBrut(enteteCommune)} ») : cette colonne n’est pas lue, les communes de l’app sont gardées.`);
+  }
   for (const nom of NOMS_LISTES) {
     const def = LISTES[nom];
     // Liste ajoutée depuis (version 1.5) : un ancien classeur ne l'a pas, l'app garde alors la sienne.
@@ -549,6 +596,7 @@ function lireParametres(ctx, feuille) {
         el.objectif = valeurNombre(ctx, cellules.get(PARAMETRES.objectifIntervention), `09 Paramètres, ligne ${n}`, 'objectif', true);
       }
       if (def.avecCategorie) el.categorie = valeurTexte(cellules.get(PARAMETRES.categorieCompetence));
+      if (def.avecCommune && avecCommunes) el.commune = valeurTexte(cellules.get(PARAMETRES.communeEtablissement));
       listes.push(nouvelEnregistrement(elementListe(nom, el, ordre), ctx.maintenant));
       ordre += 1;
     }

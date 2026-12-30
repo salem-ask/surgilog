@@ -17,7 +17,7 @@ import {
   champRecherche, boutonsNiveaux, segment, menuListe, confirmer, toast, message,
 } from '../ui/composants.js';
 import {
-  valeursListe, vueActuelle, interventionsRecentes, gestesRecents, ajouterDansListe, titre,
+  valeursListe, vueActuelle, interventionsRecentes, gestesRecents, ajouterDansListe, titre, nomEtablissement,
 } from './commun.js';
 import { ficheDe, rubriquesRemplies, reglesOrDe } from '../donnees/carnets.js';
 import { lienFiche } from './fiches.js';
@@ -134,6 +134,8 @@ export function afficher(conteneur, { params }) {
     valeur: brouillon[champ],
     surChoix: (v) => { brouillon[champ] = v; majResumeLieu(); changement(); },
     surAjout: () => ajouterDansListe(liste),
+    // Version 1.7 : « Hôpital A (Commune) » dans le menu des établissements.
+    libelle: champ === 'etablissement' ? nomEtablissement : undefined,
   }));
   const zoneMenusLieu = h('div', {}, menusLieu.map((m) => m.element));
   const resumeLieu = h('p');
@@ -146,7 +148,7 @@ export function afficher(conteneur, { params }) {
     },
   }, 'Modifier');
   function majResumeLieu() {
-    const morceaux = [brouillon.etablissement, brouillon.service, brouillon.encadreur].filter(Boolean);
+    const morceaux = [nomEtablissement(brouillon.etablissement), brouillon.service, brouillon.encadreur].filter(Boolean);
     remplacer(resumeLieu, morceaux.length ? morceaux.join(' · ') : h('span', { class: 'discret' }, 'Établissement, service, encadreur : non renseignés'));
   }
   majResumeLieu();

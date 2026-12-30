@@ -270,10 +270,43 @@ for (const appareil of ['telephone', 'ordinateur']) {
     await page.waitForURL(/#\/finances\?intervention=/);
     await page.getByText(/Une ligne partagée avec d’autres interventions compte ici en entier/).waitFor();
 
-    // Le bilan de formation, lui, ne dit rien des finances.
+    // Version 1.7 : la commune d'un hôpital (Réglages → Listes), affichée à côté de son nom.
+    await page.goto(serveur.url + '#/reglages/liste/etablissements');
+    await page.getByRole('button', { name: '＋ Ajouter' }).click();
+    await page.getByRole('dialog').getByLabel('Nom').fill('TEST Hôpital A');
+    await page.getByRole('dialog').getByLabel(/Commune/).fill('TEST Commune 1');
+    await page.getByRole('dialog').getByRole('button', { name: 'Ajouter' }).click();
+    await page.locator('.element-liste', { hasText: 'TEST Hôpital A' }).getByText('TEST Commune 1').waitFor();
+    // L'opération de l'appendicectomie a lieu dans cet hôpital.
+    await page.goto(adresseOperation);
+    await page.getByLabel(/^Établissement/).selectOption('TEST Hôpital A');
+    assert.equal(await page.getByLabel(/^Établissement/).locator('option:checked').innerText(), 'TEST Hôpital A (TEST Commune 1)');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText('Modifications enregistrées.').waitFor();
+    await page.locator('.operation', { hasText: 'Appendicectomie' }).getByText(/TEST Hôpital A \(TEST Commune 1\)/).first().waitFor();
+    // Une dépense du jour : son centre est trouvé tout seul d'après le journal ; on peut le changer.
+    await page.goto(serveur.url + '#/finances');
+    await page.getByRole('link', { name: '＋ J’ai dépensé' }).click();
+    await page.getByRole('textbox', { name: 'Montant' }).fill('1000');
+    await page.getByRole('button', { name: 'CDF', exact: true }).click();
+    await page.locator('.ligne-centre', { hasText: 'd’après ton journal' }).getByText(/TEST Hôpital A \(TEST Commune 1\)/).waitFor();
+    await page.getByRole('button', { name: 'Changer le centre' }).click();
+    await page.locator('.choisi-centre', { hasText: 'TEST Hôpital A' }).waitFor();
+    await page.getByRole('button', { name: /Le trouver d’après mon journal/ }).click();
+    await page.locator('.ligne-centre', { hasText: 'd’après ton journal' }).waitFor();
+    assert.equal(await largeurDepassee(page), 0, 'le bloc du centre déborde sur le côté');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.locator('.toasts').getByText(/Enregistré \(FIN-00004\)/).waitFor();
+    await page.waitForURL(/#\/finances$/);
+    await page.locator('.ligne-lien', { hasText: 'FIN-00004' }).getByText(/Centre : TEST Hôpital A \(TEST Commune 1\)/).waitFor();
+    await page.locator('section', { has: page.getByRole('heading', { name: 'Par centre' }) }).getByText('TEST Hôpital A (TEST Commune 1)').waitFor();
+    await page.locator('section', { has: page.getByRole('heading', { name: 'Par commune' }) }).getByText('TEST Commune 1').waitFor();
+
+    // Le bilan de formation, lui, ne dit rien des finances ; il a sa répartition par commune.
     await page.goto(serveur.url + '#/rapport');
     await page.locator('.rapport').waitFor();
     assert.doesNotMatch(await page.locator('.rapport').innerText(), /USD|CDF|FIN-/);
+    await page.locator('.rapport').getByRole('heading', { name: /Par commune/ }).waitFor();
 
     // Sur téléphone, la barre de navigation est en bas ; sur ordinateur, sur le côté.
     const nav = await page.locator('.navigation').boundingBox();

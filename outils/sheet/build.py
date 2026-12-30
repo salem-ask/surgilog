@@ -254,7 +254,9 @@ pcols = [("A", "Établissements", 190), ("B", "Services", 170), ("C", "Encadreur
          ("T", "Réglages", 320), ("U", "Valeur", 110), ("V", None, 18),
          ("W", "Années (automatique)", 120), ("X", "Interventions enregistrées (automatique)", 380),
          # ajoutées en version 1.5 de l'app (finances), après les colonnes automatiques
-         ("Y", "Catégories de dépenses", 190), ("Z", "Catégories d’argent reçu", 190)]
+         ("Y", "Catégories de dépenses", 190), ("Z", "Catégories d’argent reçu", 190),
+         # ajoutée en version 1.7 : commune de chaque établissement (même ligne que la colonne A)
+         ("AA", "Commune de l'établissement", 190)]
 for letter, title, px in pcols:
     width(ws, letter, px)
     if title:
@@ -303,7 +305,8 @@ guide = ["Mode d'emploi",
          "les calculs s'appuient sur eux.",
          "Pour retirer un élément déjà utilisé dans le registre, corrige d'abord les lignes concernées.",
          "Les colonnes W et X sont calculées automatiquement : ne les modifie pas.",
-         "Colonnes Y et Z : catégories de l'onglet 10 Finances (dépenses, argent reçu)."]
+         "Colonnes Y et Z : catégories de l'onglet 10 Finances (dépenses, argent reçu).",
+         "Colonne AA : commune de chaque établissement, sur la même ligne que lui (facultatif)."]
 for i, line in enumerate(guide):
     c = ws[f"T{4 + i}"]
     c.value = line
@@ -1015,7 +1018,9 @@ cols10 = [("A", "ID finance", 95, "id"), ("B", "Date", 92, "date"), ("C", "Préc
           ("J", "Personne", 170, "text"), ("K", "Intervention liée (facultatif)", 300, "text"),
           ("L", "Note", 270, "long"),
           # version 1.6 de l'app : la même ligne pour plusieurs interventions (montant compté une seule fois)
-          ("M", "Autres interventions liées (une par ligne)", 300, "long")]
+          ("M", "Autres interventions liées (une par ligne)", 300, "long"),
+          # version 1.7 : centres choisis (vide : le centre est trouvé d'après le registre)
+          ("N", "Centres choisis (vide : d’après le registre)", 260, "long")]
 NFIN = 20 if SMALL else 5000
 data_sheet(ws, cols10, NFIN, "FIN-", 5)
 L10 = NFIN + 1
@@ -1035,8 +1040,8 @@ ws.add_data_validation(dv)
 dv.add(f"F2:F{L10}")
 cf_eq(ws, f"E2:E{L10}", "Reçu", "D7EFDF", "1E6B34")
 cf_eq(ws, f"E2:E{L10}", "Payé pour moi", "DCE8F5")
-cf_formula(ws, f"B2:B{L10}", 'AND(LEN($C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2)>0,B2="")', "FBE3E3")
-cf_formula(ws, f"E2:G{L10}", 'AND(LEN($B2&$C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2)>0,E2="")', "FBE3E3")
+cf_formula(ws, f"B2:B{L10}", 'AND(LEN($C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2&$N2)>0,B2="")', "FBE3E3")
+cf_formula(ws, f"E2:G{L10}", 'AND(LEN($B2&$C2&$D2&$E2&$F2&$G2&$H2&$I2&$J2&$K2&$L2&$M2&$N2)>0,E2="")', "FBE3E3")
 cf_formula(ws, f"D2:D{L10}", 'AND($C2="Période",D2="")', "FBE3E3")
 cf_formula(ws, f"A2:A{L10}", f"COUNTIF($A$2:$A${L10},$A2)>1", "F8D7DA", "8A1C1C", bold=True)
 ws["M1"].comment = Comment(
@@ -1044,11 +1049,18 @@ ws["M1"].comment = Comment(
     "mets la 1re en K et les autres ici, une par ligne (copie l'étiquette INT-… de la colonne X de 09 Paramètres). "
     "Le montant n'est compté qu'une seule fois.",
     "SURGILOG", width=340, height=120)
+ws["N1"].comment = Comment(
+    "Facultatif : laisse vide, l'app trouve le centre d'après le registre (le jour, le mois ou les mois de la ligne, "
+    "les interventions liées, sinon le stage). Pour le choisir toi-même : un établissement par ligne de la case, "
+    "suivi si tu veux de « : montant » (par exemple « Hôpital A : 30000 »). Avec des montants, leur somme doit "
+    "faire le montant de la ligne ; sans montants, il est partagé à parts égales.",
+    "SURGILOG", width=360, height=150)
 
 # ================================================================ données de test
 if TEST:
     d = dtm.date
     ws9["A2"], ws9["B2"], ws9["C2"] = "TEST Hôpital A", "TEST Service 1", "TEST Dr Encadreur"
+    ws9["AA2"] = "TEST Commune 1"
     gi = iv_names.index("Cure de hernie inguinale") + 2
     ws9[f"G{gi}"] = 20
     reg = [

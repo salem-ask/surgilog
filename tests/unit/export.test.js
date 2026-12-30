@@ -45,7 +45,8 @@ function forme(jeu) {
     gestes: actifs(jeu.gestes).map((g) => ({ ...sansTech(g), interventionId: numeroIntervention.get(g.interventionId) ?? null })).sort(parNumero),
     notes: actifs(jeu.notes).map((n) => ({ ...sansTech(n), interventionId: numeroIntervention.get(n.interventionId) ?? null })).sort(parNumero),
     // Pour les listes, seul compte l'ordre relatif (le classeur ne garde que la position).
-    listes: actifs(jeu.listes).map(sansTech).sort((a, b) => a.liste.localeCompare(b.liste) || a.ordre - b.ordre)
+    listes: actifs(jeu.listes).map((e) => ({ ...sansTech(e), commune: e.commune ?? null }))
+      .sort((a, b) => a.liste.localeCompare(b.liste) || a.ordre - b.ordre)
       .map((e, i, t) => ({ ...e, ordre: t.slice(0, i).filter((x) => x.liste === e.liste).length })),
     fiches: actifs(jeu.fiches).map(sansTech).sort(parNumero),
     evaluations: actifs(jeu.evaluations).map(sansTech).sort(parNumero),
@@ -55,6 +56,8 @@ function forme(jeu) {
       interventionId: numeroIntervention.get(f.interventionId) ?? null,
       autresInterventionIds: f.autresInterventionIds ? f.autresInterventionIds.map((id) => numeroIntervention.get(id) ?? null) : null,
       autresLiensTexte: f.autresLiensTexte ?? null,
+      centres: f.centres ?? null,
+      partsCentres: f.partsCentres ?? null,
     })).sort(parNumero),
     dateDebut: jeu.reglages.dateDebut,
     compteurs: jeu.compteurs,
@@ -117,14 +120,18 @@ function carnetApp() {
     fin({ numero: 1, date: '2026-12-10', sorte: 'Reçu', montant: 20, monnaie: 'USD', categorie: 'Après une intervention',
       personne: 'TEST Dr B', interventionId: i1.id, note: 'TEST = merci',
       autresInterventionIds: [i2.id, i3.id], autresLiensTexte: ['INT-000098 · 01/01/2026 · Inconnue'] }),
-    fin({ numero: 2, date: '2026-12-10', sorte: 'Dépense', montant: 5000, monnaie: 'CDF', categorie: 'Transport' }),
-    fin({ numero: 3, date: '2026-10-01', precision: 'Mois', sorte: 'Payé pour moi', montant: 12.5, monnaie: 'USD', approximatif: true }),
+    // Version 1.7 : centres choisis avec leurs montants.
+    fin({ numero: 2, date: '2026-12-10', sorte: 'Dépense', montant: 5000, monnaie: 'CDF', categorie: 'Transport',
+      centres: ['TEST Hôpital A', 'TEST Hôpital B'], partsCentres: [3000, 2000] }),
+    fin({ numero: 3, date: '2026-10-01', precision: 'Mois', sorte: 'Payé pour moi', montant: 12.5, monnaie: 'USD', approximatif: true,
+      centres: ['TEST Hôpital B'] }),
     { ...fin({ numero: 4, date: '2026-12-11', sorte: 'Dépense', montant: 1, monnaie: 'USD' }), supprimeLe: MAINTENANT },
     fin({ numero: 5, date: '2026-01-01', precision: 'Période', fin: '2026-11-30', sorte: 'Dépense', montant: 300, monnaie: 'USD',
       approximatif: true, categorie: 'Logement', lienTexte: 'INT-000099 · 01/01/2026 · Inconnue' }),
   );
   // Listes : une ajoutée (avec spécialité et objectif), des retirées, un ordre changé.
-  jeu.listes.push(n({ liste: 'etablissements', valeur: 'TEST Hôpital A', ordre: 0, specialite: null, objectif: null, categorie: null }));
+  jeu.listes.push(n({ liste: 'etablissements', valeur: 'TEST Hôpital A', ordre: 0, specialite: null, objectif: null, categorie: null, commune: 'TEST Commune 1' }));
+  jeu.listes.push(n({ liste: 'etablissements', valeur: 'TEST Hôpital B', ordre: 1, specialite: null, objectif: null, categorie: null, commune: null }));
   jeu.listes.push(n({ liste: 'interventions', valeur: 'TEST nouvelle intervention', ordre: 1000, specialite: 'Urologie', objectif: 12, categorie: null }));
   const interventions = jeu.listes.filter((e) => e.liste === 'interventions');
   for (const e of interventions.slice(10, 40)) e.supprimeLe = MAINTENANT;
@@ -161,6 +168,14 @@ test('aller-retour : carnet saisi dans l’app (opération à plusieurs interven
   assert.equal(fin.cellules.get('K2'), lien);
   assert.equal(fin.cellules.get('M2'), 'INT-000004 · 10/12/2026 · Appendicectomie\nINT-000007 · 10/12/2026 · Nom hors liste TEST\nINT-000098 · 01/01/2026 · Inconnue');
   assert.equal(fin.cellules.get('M3'), undefined);
+  // Version 1.7 : centres choisis (un par ligne, « : montant ») et commune de l'établissement (AA).
+  assert.equal(fin.cellules.get('N3'), 'TEST Hôpital A : 3000\nTEST Hôpital B : 2000');
+  assert.equal(fin.cellules.get('N4'), 'TEST Hôpital B');
+  assert.equal(fin.cellules.get('N2'), undefined);
+  const par = await (await ouvrirClasseur(octets)).lireOnglet(PARAMETRES.nom);
+  assert.equal(par.cellules.get('AA1'), "Commune de l'établissement");
+  const ligneA = [...par.cellules].find(([ref, v]) => /^A\d+$/.test(ref) && v === 'TEST Hôpital A')[0].slice(1);
+  assert.equal(par.cellules.get(`AA${ligneA}`), 'TEST Commune 1');
   assert.equal(fin.cellules.get('F4'), 12.5);
   assert.equal(fin.cellules.get('H4'), 'Oui');
   assert.equal(fin.cellules.get('H2'), undefined);
@@ -178,7 +193,8 @@ function colonnesSaisie() {
   const cols = new Map();
   for (const def of Object.values(ONGLETS)) cols.set(def.nom, new Set(def.colonnes.map((c) => c.col)));
   const p = new Set(Object.values(LISTES).map((l) => l.colonne));
-  p.add(PARAMETRES.specialiteIntervention).add(PARAMETRES.objectifIntervention).add(PARAMETRES.categorieCompetence);
+  p.add(PARAMETRES.specialiteIntervention).add(PARAMETRES.objectifIntervention).add(PARAMETRES.categorieCompetence)
+    .add(PARAMETRES.communeEtablissement);
   cols.set(PARAMETRES.nom, p);
   return cols;
 }

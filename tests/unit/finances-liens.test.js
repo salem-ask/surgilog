@@ -175,8 +175,8 @@ test('CSV : une colonne « Interventions liées », séparées par « ; »', () 
 
 // ------------------------------------------------------------ sauvegarde
 
-test('sauvegarde (format 4) : les autres interventions sont gardées ; format 3 relu ; valeur abîmée refusée', () => {
-  assert.equal(VERSION_FORMAT, 4);
+test('sauvegarde (format 4 et plus) : les autres interventions sont gardées ; format 3 relu ; valeur abîmée refusée', () => {
+  assert.ok(VERSION_FORMAT >= 4);
   const { etat, itv } = etatTroisInterventions();
   noter(etat, { interventionIds: [itv[0].id, itv[1].id, itv[2].id] });
   const jeu = jeuDe(etat);
@@ -194,7 +194,7 @@ test('sauvegarde (format 4) : les autres interventions sont gardées ; format 3 
   assert.deepEqual(luAncienne.erreurs, []);
   assert.equal(luAncienne.jeu.finances[0].interventionId, itv[0].id);
   assert.equal(luAncienne.jeu.finances[0].autresInterventionIds, null);
-  assert.deepEqual(luAncienne.absents, { tables: [], listes: [] });
+  assert.deepEqual(luAncienne.absents, { tables: [], listes: [], communes: true });
 
   // Des liens qui ne sont pas une liste : rien n'est restauré.
   for (const faux of ['texte', [''], [3]]) {

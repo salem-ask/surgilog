@@ -10,7 +10,7 @@ import {
 import {
   lignesFinances, bornesChoixFinances, lignesDeLaPeriode, totauxFinances, texteSomme, formaterMontant,
   texteMontantLigne, libelleQuand, normaliserDates, parCategorie, parMois, parStage, parPersonne,
-  lignesCsvFinances, csvFinances, lireChoixFinances, parametresChoixFinances, choixFinancesParDefaut,
+  lignesCsvFinances, COLONNES_FINANCES, csvFinances, lireChoixFinances, parametresChoixFinances, choixFinancesParDefaut,
   resumeDuMois, PLUSIEURS_MOIS,
 } from '../../js/calculs/finances.js';
 import { preparerModification, elementsDe, compterUtilisations } from '../../js/donnees/listes.js';
@@ -249,12 +249,13 @@ test('CSV : colonnes, montant à virgule, estimation « Oui », formule neutrali
   assert.equal(tab[0][0], 'N°');
   const l3 = tab.find((r) => r[0] === 'FIN-00003');
   assert.deepEqual(l3.slice(1, 8), ['09/12/2026', null, 'Jour', 'Payé pour moi', '10,5', 'USD', null]);
-  assert.equal(l3[11], 'STG-001 · TEST Hôpital A');
+  const stage = COLONNES_FINANCES.indexOf('Stage');
+  assert.equal(l3[stage], 'STG-001 · TEST Hôpital A');
   const l5 = tab.find((r) => r[0] === 'FIN-00005');
   assert.deepEqual(l5.slice(1, 4), ['01/01/2026', '30/11/2026', 'Période']);
   assert.equal(l5[7], 'Oui');
-  assert.equal(l5[11], PLUSIEURS_MOIS);
-  assert.equal(tab.find((r) => r[0] === 'FIN-00004')[11], HORS_STAGE);
+  assert.equal(l5[stage], PLUSIEURS_MOIS);
+  assert.equal(tab.find((r) => r[0] === 'FIN-00004')[stage], HORS_STAGE);
   const texte = csvFinances(avecNote, () => []);
   assert.ok(texte.startsWith('\uFEFF'));
   assert.ok(texte.includes('\r\n'));
@@ -323,7 +324,7 @@ test('sauvegarde : les finances sont gardées ; une sauvegarde d’avant 1.5 gar
   assert.equal(lu.jeu.finances.length, 2);
   assert.equal(lu.jeu.finances.find((f) => f.precision === 'Période').fin, '2026-11-30');
   assert.equal(lu.jeu.finances[0].approximatif === true || lu.jeu.finances[1].approximatif === true, true);
-  assert.deepEqual(lu.absents, { tables: [], listes: [] });
+  assert.deepEqual(lu.absents, { tables: [], listes: [], communes: false });
 
   // Format 2 (version 1.4) : pas de finances dans le fichier.
   const ancien = JSON.parse(texte);
@@ -335,7 +336,7 @@ test('sauvegarde : les finances sont gardées ; une sauvegarde d’avant 1.5 gar
   const luAncien = lireSauvegarde(JSON.stringify(ancien), { versionBase: 2 });
   assert.deepEqual(luAncien.erreurs, []);
   assert.deepEqual(luAncien.jeu.finances, []);
-  assert.deepEqual(luAncien.absents, { tables: ['finances'], listes: ['categoriesDepenses', 'categoriesRecus'] });
+  assert.deepEqual(luAncien.absents, { tables: ['finances'], listes: ['categoriesDepenses', 'categoriesRecus'], communes: true });
   const restaure = garderAbsents(jeu, luAncien.jeu, luAncien.absents);
   assert.equal(restaure.finances.length, 2);
   assert.ok(restaure.listes.some((e) => e.valeur === 'TEST Ma catégorie'));
@@ -357,13 +358,13 @@ test('classeur : aller-retour de l’onglet « 10 Finances » ; un ancien classe
   assert.deepEqual(erreurs, []);
   const r = await importerFichierClasseur(octets, { maintenant: MAINTENANT });
   assert.deepEqual(r.erreurs, []);
-  assert.deepEqual(r.absents, { tables: [], listes: [] });
+  assert.deepEqual(r.absents, { tables: [], listes: [], communes: false });
   const sans = (f) => ({ ...f, id: null, creeLe: null, modifieLe: null, interventionId: f.interventionId ? 'lié' : null });
   assert.deepEqual(r.jeu.finances.map(sans).sort((a, b) => a.numero - b.numero), jeu.finances.map(sans));
   assert.equal(r.jeu.compteurs.FIN, 2);
 
   const ancien = await importerFichierClasseur(readFileSync(new URL('../../outils/sheet/export-google-test.xlsx', import.meta.url)), { maintenant: MAINTENANT });
-  assert.deepEqual(ancien.absents, { tables: ['finances'], listes: ['categoriesDepenses', 'categoriesRecus'] });
+  assert.deepEqual(ancien.absents, { tables: ['finances'], listes: ['categoriesDepenses', 'categoriesRecus'], communes: true });
   assert.ok(ancien.avertissements.some((a) => /10 Finances.*absent/.test(a)));
   const remplace = preparerRemplacement(jeu, ancien.jeu, ancien.absents);
   assert.equal(remplace.finances.length, 2);

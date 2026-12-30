@@ -14,7 +14,7 @@ const BOM = '\uFEFF';
 /** En-têtes du fichier, dans l'ordre des colonnes. */
 export const COLONNES_JOURNAL = Object.freeze([
   'N°', 'Date', 'Intervention', 'Spécialité', 'Niveau de participation', 'Urgence ou programmée',
-  "Type d'intervention", 'Chirurgien encadreur', 'Établissement', 'Service', "Type d'anesthésie",
+  "Type d'intervention", 'Chirurgien encadreur', 'Établissement', 'Commune', 'Service', "Type d'anesthésie",
   'Durée (min)', 'Diagnostic ou indication', 'Difficultés rencontrées', 'Résultat et observations',
   'Traitement peropératoire', 'Traitement postopératoire', 'Même opération que', 'Stage', 'Année de formation', 'Gestes techniques',
 ]);
@@ -79,6 +79,7 @@ export function lignesCsvJournal(lignes, vue) {
       op.typeIntervention,
       op.encadreur,
       op.etablissement,
+      l.commune,
       op.service,
       op.anesthesie,
       estPremiere && typeof op.duree === 'number' ? op.duree : null,

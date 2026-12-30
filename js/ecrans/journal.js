@@ -13,15 +13,16 @@ import { AVERTISSEMENT_SAUVEGARDE } from '../donnees/sauvegarde.js';
 import { h, remplacer, idUnique, pluriel } from '../ui/dom.js';
 import { dialogue, message, toast } from '../ui/composants.js';
 import { telecharger } from '../ui/fichiers.js';
-import { vueActuelle, operationsDepuisLignes, carteOperation, valeursListe, titre } from './commun.js';
+import { vueActuelle, operationsDepuisLignes, carteOperation, valeursListe, titre, nomEtablissement } from './commun.js';
 
 const PAR_PAGE = 40;
 
 // Les filtres sont gardés tant que l'app est ouverte : on les retrouve en revenant d'une modification.
 // « mois » (un mois de toutes les années) n'arrive que depuis l'inventaire.
 // « stage » : identifiant d'un stage, ou « hors » pour les interventions hors stage.
-const filtres = { recherche: '', debut: '', fin: '', specialite: '', intervention: '', niveau: '', etablissement: '', service: '', stage: '', mois: '' };
-const CLES_FILTRES = ['debut', 'fin', 'specialite', 'intervention', 'niveau', 'etablissement', 'service', 'stage', 'mois'];
+// « commune » (version 1.7) : commune de l'établissement, notée dans la liste des établissements.
+const filtres = { recherche: '', debut: '', fin: '', specialite: '', intervention: '', niveau: '', etablissement: '', commune: '', service: '', stage: '', mois: '' };
+const CLES_FILTRES = ['debut', 'fin', 'specialite', 'intervention', 'niveau', 'etablissement', 'commune', 'service', 'stage', 'mois'];
 let pages = 1;
 
 /**
@@ -32,10 +33,10 @@ let pages = 1;
  */
 function filtresDepuisAdresse(requete) {
   if (!requete) return false;
-  const cles = ['intervention', 'specialite', 'niveau', 'etablissement', 'service', 'stage', 'annee', 'mois'];
+  const cles = ['intervention', 'specialite', 'niveau', 'etablissement', 'commune', 'service', 'stage', 'annee', 'mois'];
   if (!cles.some((k) => requete.get(k))) return false;
   for (const k of [...CLES_FILTRES, 'recherche']) filtres[k] = '';
-  for (const k of ['intervention', 'specialite', 'niveau', 'etablissement', 'service', 'stage']) filtres[k] = requete.get(k) || '';
+  for (const k of ['intervention', 'specialite', 'niveau', 'etablissement', 'commune', 'service', 'stage']) filtres[k] = requete.get(k) || '';
   const annee = Number(requete.get('annee'));
   const mois = Number(requete.get('mois'));
   const moisValide = Number.isInteger(mois) && mois >= 1 && mois <= 12;
@@ -75,6 +76,7 @@ function descriptionFiltres(vue) {
   else if (filtres.fin) parties.push(`jusqu’au ${versFr(filtres.fin)}`);
   if (filtres.mois) parties.push(`${MOIS[Number(filtres.mois) - 1].toLowerCase()}, toutes les années`);
   for (const k of ['specialite', 'intervention', 'niveau', 'etablissement', 'service']) if (filtres[k]) parties.push(filtres[k]);
+  if (filtres.commune) parties.push(`commune ${filtres.commune}`);
   if (filtres.stage === 'hors') parties.push(HORS_STAGE);
   else if (filtres.stage) {
     const st = vue.stages.find((x) => x.id === filtres.stage);
@@ -137,7 +139,9 @@ export function afficher(conteneur, { requete } = {}) {
 
   function rendreFiltres() {
     const vue = vueActuelle();
-    const etablissements = [...new Set([...valeursListe('etablissements'), ...vue.lignes.map((l) => l.etablissement).filter(Boolean)])];
+    const etablissements = [...new Set([...valeursListe('etablissements'), ...vue.lignes.map((l) => l.etablissement).filter(Boolean)])]
+      .map((e) => [e, nomEtablissement(e)]);
+    const communes = [...new Set([...vue.communes.values(), filtres.commune].filter(Boolean))].sort(comparerFr);
     const services = [...new Set([...valeursListe('services'), ...vue.lignes.map((l) => l.service).filter(Boolean)])];
     const specialites = [...new Set([...valeursListe('specialites'), ...vue.lignes.map((l) => l.specialite).filter(Boolean)])];
     const interventions = [...new Set([...vue.lignes.map((l) => l.nom).filter(Boolean), filtres.intervention].filter(Boolean))].sort(comparerFr);
@@ -150,6 +154,7 @@ export function afficher(conteneur, { requete } = {}) {
       menu('Intervention', 'intervention', interventions),
       menu('Niveau de participation', 'niveau', NIVEAUX_PARTICIPATION),
       menu('Établissement', 'etablissement', etablissements),
+      communes.length ? menu('Commune', 'commune', communes) : null,
       menu('Service', 'service', services),
       stages.length || filtres.stage ? menu('Stage', 'stage', [...stages, ['hors', HORS_STAGE]]) : null,
       h('button', {

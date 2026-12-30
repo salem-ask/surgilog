@@ -388,7 +388,7 @@ export function resumeDuMois(finances, stages, jour) {
 
 export const COLONNES_FINANCES = Object.freeze([
   'N°', 'Date', 'Jusqu’au', 'Précision de la date', 'Sorte', 'Montant', 'Monnaie', 'Montant approximatif',
-  'Catégorie', 'Personne', 'Interventions liées', 'Stage', 'Note',
+  'Catégorie', 'Personne', 'Interventions liées', 'Centres', 'Communes', 'Stage', 'Note',
 ]);
 
 /** Montant pour Excel en français : virgule décimale (« 12,5 »), sans espace. */
@@ -396,9 +396,10 @@ const montantCsv = (m) => (typeof m === 'number' ? String(m).replace('.', ',') :
 
 /**
  * Lignes du fichier CSV, dans l'ordre reçu. etiquettes(f) donne les textes des interventions liées
- * (« INT-000006 · 08/12/2026 · … »), séparés par « ; » dans la colonne.
+ * (« INT-000006 · 08/12/2026 · … »), séparés par « ; » dans la colonne. centres(l) donne
+ * [texte des centres, texte des communes] (version 1.7, js/calculs/centres.js).
  */
-export function lignesCsvFinances(lignes, etiquettes = () => []) {
+export function lignesCsvFinances(lignes, etiquettes = () => [], centres = () => [null, null]) {
   const res = [[...COLONNES_FINANCES]];
   for (const l of lignes) {
     const f = l.f;
@@ -414,6 +415,7 @@ export function lignesCsvFinances(lignes, etiquettes = () => []) {
       f.categorie,
       f.personne,
       (etiquettes(f) || []).join(' ; ') || null,
+      ...(centres(l) || [null, null]).slice(0, 2).map((x) => x || null),
       l.plusieursMois ? PLUSIEURS_MOIS : l.debut ? (l.stage ? nomStage(l.stage) : HORS_STAGE) : null,
       f.note,
     ]);
@@ -421,8 +423,8 @@ export function lignesCsvFinances(lignes, etiquettes = () => []) {
   return res;
 }
 
-export function csvFinances(lignes, etiquettes) {
-  return versCsv(lignesCsvFinances(lignes, etiquettes));
+export function csvFinances(lignes, etiquettes, centres) {
+  return versCsv(lignesCsvFinances(lignes, etiquettes, centres));
 }
 
 /** Nom du fichier : surgilog-finances-AAAA-MM-JJ.csv */

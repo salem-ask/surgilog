@@ -152,7 +152,7 @@ export function preparerFusion(actuel, importe, { dateDebut = null, champsAbsent
     const ex = elements.find((x) => x.valeur === e.valeur);
     if (ex && actif(ex)) {
       const maj = {};
-      for (const attr of ['specialite', 'objectif', 'categorie']) {
+      for (const attr of ['specialite', 'objectif', 'categorie', 'commune']) {
         if (e[attr] !== null && e[attr] !== undefined && e[attr] !== ex[attr]) maj[attr] = e[attr];
       }
       if (Object.keys(maj).length) {
@@ -163,7 +163,12 @@ export function preparerFusion(actuel, importe, { dateDebut = null, champsAbsent
     }
     const ordre = Math.max(-1, ...elements.filter(actif).map((x) => x.ordre)) + 1;
     let nouvel;
-    if (ex) nouvel = { ...ex, specialite: e.specialite ?? ex.specialite, objectif: e.objectif ?? ex.objectif, categorie: e.categorie ?? ex.categorie, ordre, supprimeLe: null, modifieLe: maintenant };
+    if (ex) {
+      nouvel = {
+        ...ex, specialite: e.specialite ?? ex.specialite, objectif: e.objectif ?? ex.objectif, categorie: e.categorie ?? ex.categorie,
+        commune: e.commune ?? ex.commune ?? null, ordre, supprimeLe: null, modifieLe: maintenant,
+      };
+    }
     else nouvel = nouvelEnregistrement({ ...champsDe('listes', e), ordre }, maintenant);
     resultat.listes.set(nouvel.id, nouvel);
     if (!ex) elements.push(nouvel);

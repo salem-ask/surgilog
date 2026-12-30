@@ -8,7 +8,7 @@ import {
 import { correspond } from '../calculs/texte.js';
 import { h, remplacer, idUnique, pluriel, nombre } from '../ui/dom.js';
 import { formulaire, confirmer, toast } from '../ui/composants.js';
-import { ajouterDansListe, valeursListe, titre } from './commun.js';
+import { ajouterDansListe, valeursListe, titre, champCommune } from './commun.js';
 
 /** Vue d'ensemble des listes. */
 export const ecranListes = {
@@ -57,6 +57,7 @@ async function modifierElement(element) {
     });
   }
   if (def.avecCategorie) champs.push({ nom: 'categorie', etiquette: 'Catégorie', valeur: element.categorie ?? '' });
+  if (def.avecCommune) champs.push(champCommune(element.commune));
   const n = compterUtilisations(etat, element.liste, element.valeur);
   const r = await formulaire(`Modifier « ${element.valeur} »`, champs, {
     intro: n ? `Utilisé dans ${pluriel(n, 'enregistrement')}. Si tu changes le nom, ils seront mis à jour aussi.` : null,
@@ -77,6 +78,7 @@ async function modifierElement(element) {
   if (def.avecSpecialite) champsModifies.specialite = r.specialite || null;
   if (def.avecObjectif) champsModifies.objectif = r.objectif === '' ? null : Number(r.objectif);
   if (def.avecCategorie) champsModifies.categorie = r.categorie || null;
+  if (def.avecCommune) champsModifies.commune = r.commune || null;
   const modifs = preparerModification(etat, element, champsModifies);
   await ecrire(modifs);
   const autres = Object.entries(modifs).filter(([t]) => t !== 'listes').reduce((s, [, l]) => s + l.length, 0)
@@ -99,12 +101,13 @@ export const ecranListe = {
 
     function rendreListe() {
       const elements = elementsDe(etat, nom);
-      const visibles = filtre ? elements.filter((e) => correspond(`${e.valeur} ${e.specialite || ''} ${e.categorie || ''}`, filtre)) : elements;
+      const visibles = filtre ? elements.filter((e) => correspond(`${e.valeur} ${e.specialite || ''} ${e.categorie || ''} ${e.commune || ''}`, filtre)) : elements;
       remplacer(zone,
         h('p', { class: 'discret' }, `${pluriel(elements.length, 'élément')} sur ${nombre(def.capacite)} possibles.`),
         visibles.length ? h('section', { class: 'carte' }, h('ul', { class: 'liste-simple liste-reglages' }, visibles.map((e) => {
           const i = elements.indexOf(e);
-          const details = [e.specialite, e.categorie, e.objectif ? `objectif ${e.objectif}` : null].filter(Boolean).join(' · ');
+          const details = [def.avecCommune ? (e.commune || 'Commune non notée') : null, e.specialite, e.categorie,
+            e.objectif ? `objectif ${e.objectif}` : null].filter(Boolean).join(' · ');
           return h('li', { class: 'element-liste' },
             h('div', { class: 'element-liste-texte' }, h('span', {}, e.valeur), details ? h('span', { class: 'discret' }, details) : null),
             filtre ? null : h('button', { type: 'button', class: 'bouton-icone', disabled: i === 0, 'aria-label': `Monter ${e.valeur}`, onclick: () => ecrire(preparerDeplacement(etat, e, -1)) }, '▲'),
@@ -117,6 +120,7 @@ export const ecranListe = {
     remplacer(conteneur,
       h('p', {}, h('a', { href: '#/reglages/listes' }, '‹ Listes')),
       h('h1', {}, def.titre),
+      def.avecCommune ? h('p', { class: 'discret' }, 'Appuie sur ✎ pour noter la commune de chaque hôpital : elle s’affiche à côté de son nom et dans les bilans (par commune).') : null,
       h('button', { type: 'button', class: 'bouton bouton-principal bouton-plein', onclick: () => ajouterDansListe(nom) }, '＋ Ajouter'),
       h('div', { class: 'champ champ-filtre' }, h('label', { for: idRecherche, class: 'visuellement-cache' }, 'Filtrer la liste'), recherche),
       zone);

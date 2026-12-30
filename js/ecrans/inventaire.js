@@ -9,10 +9,10 @@ import { inventaireFiltre, anneesConnues } from '../calculs/calculs.js';
 import { aujourdhui } from '../calculs/dates.js';
 import { comparerFr } from '../calculs/texte.js';
 import { h, s, remplacer, idUnique, nombre, pourcentage, pluriel } from '../ui/dom.js';
-import { vueActuelle, valeursListe, titre } from './commun.js';
+import { vueActuelle, valeursListe, titre, nomEtablissement } from './commun.js';
 import { COULEURS_NIVEAUX } from './rapport.js';
 
-const CLES = ['specialite', 'intervention', 'annee', 'mois', 'etablissement', 'service'];
+const CLES = ['specialite', 'intervention', 'annee', 'mois', 'etablissement', 'commune', 'service'];
 const TRIS = [
   ['frequence', 'Les plus fréquentes d’abord'],
   ['specialite', 'Par spécialité'],
@@ -77,7 +77,7 @@ function objectif(g) {
 /** Adresse du journal filtré sur une intervention, avec les filtres de l'inventaire. */
 function lienJournal(g) {
   const p = new URLSearchParams({ intervention: g.nom });
-  for (const k of ['annee', 'mois', 'etablissement', 'service']) if (filtres[k]) p.set(k, filtres[k]);
+  for (const k of ['annee', 'mois', 'etablissement', 'commune', 'service']) if (filtres[k]) p.set(k, filtres[k]);
   return `#/journal?${p.toString()}`;
 }
 
@@ -138,6 +138,7 @@ export function afficher(conteneur) {
     const interventions = unique([...vue.lignes.map((l) => l.nom), ...valeursListe('interventions')]).sort(comparerFr);
     const etablissements = unique([...valeursListe('etablissements'), ...vue.lignes.map((l) => l.etablissement)]);
     const services = unique([...valeursListe('services'), ...vue.lignes.map((l) => l.service)]);
+    const communes = unique([...vue.communes.values(), filtres.commune]).sort(comparerFr);
     const annees = anneesConnues(vue.lignes, jour).reverse();
     const paires = (liste) => liste.map((v) => [v, v]);
     remplacer(zoneFiltres,
@@ -146,7 +147,8 @@ export function afficher(conteneur) {
       h('div', { class: 'ligne-champs' },
         menu('Année', filtres.annee, annees.map((a) => [a, String(a)]), (v) => changer('annee', v), { tous: 'Toutes' }),
         menu('Mois', filtres.mois, MOIS.map((m, i) => [i + 1, m]), (v) => changer('mois', v))),
-      menu('Établissement', filtres.etablissement, paires(etablissements), (v) => changer('etablissement', v)),
+      menu('Établissement', filtres.etablissement, etablissements.map((e) => [e, nomEtablissement(e)]), (v) => changer('etablissement', v)),
+      communes.length ? menu('Commune', filtres.commune, paires(communes), (v) => changer('commune', v), { tous: 'Toutes' }) : null,
       menu('Service', filtres.service, paires(services), (v) => changer('service', v)),
       h('button', {
         type: 'button', class: 'bouton',

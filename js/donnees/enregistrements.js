@@ -44,6 +44,7 @@ export function elementListe(liste, el, ordre) {
     specialite: el.specialite ?? null,
     objectif: el.objectif ?? null,
     categorie: el.categorie ?? null,
+    commune: el.commune ?? null,
   };
 }
 
@@ -98,8 +99,10 @@ export function memeContenu(table, a, b) {
  * Ce qu'un fichier plus ancien (classeur ou sauvegarde) ne contient pas : `tables` (ex. ['finances'])
  * et `listes` (ex. ['categoriesDepenses']). Pour « Remplacer tout » ou une restauration, l'app garde
  * alors ce qu'elle a : rien n'est perdu parce que le fichier date d'avant ces données.
+ * `communes` (version 1.7) : le fichier n'a pas la commune des établissements ; un établissement de
+ * même nom garde celle de l'app.
  */
-export function garderAbsents(actuel, jeu, { tables = [], listes = [] } = {}) {
+export function garderAbsents(actuel, jeu, { tables = [], listes = [], communes = false } = {}) {
   const res = { ...jeu };
   for (const t of tables) res[t] = [...(actuel[t] || [])];
   if (listes.length) {
@@ -108,6 +111,15 @@ export function garderAbsents(actuel, jeu, { tables = [], listes = [] } = {}) {
       ...(jeu.listes || []).filter((e) => !gardees.has(e.liste)),
       ...(actuel.listes || []).filter((e) => gardees.has(e.liste)),
     ];
+  }
+  if (communes) {
+    const connues = new Map();
+    for (const e of actuel.listes || []) {
+      if (e.liste === 'etablissements' && !e.supprimeLe && e.commune && !connues.has(e.valeur)) connues.set(e.valeur, e.commune);
+    }
+    res.listes = (res.listes || []).map((e) => (e.liste === 'etablissements' && !e.commune && connues.has(e.valeur)
+      ? { ...e, commune: connues.get(e.valeur) }
+      : e));
   }
   return res;
 }

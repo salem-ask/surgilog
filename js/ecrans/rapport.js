@@ -118,10 +118,10 @@ function section(numero, titreSection, { tete = null, insecable = false } = {}, 
 }
 
 
-function repartitionTableau(premiere, groupes) {
+function repartitionTableau(premiere, groupes, libelle = (g) => g.cle) {
   return tableau(
     [{ titre: premiere }, { titre: 'Interventions', nombre: true }, { titre: 'Réalisées', nombre: true }, { titre: 'Part', nombre: true }],
-    groupes.map((g) => [g.cle, nombre(g.interventions), nombre(g.realisees), pourcentage(g.part)]),
+    groupes.map((g) => [libelle(g), nombre(g.interventions), nombre(g.realisees), pourcentage(g.part)]),
   );
 }
 
@@ -177,6 +177,7 @@ function rapport(contenu, { jour, nomInterne }) {
       ['Répétitions de gestes (case vide = 1)', nombre(stats.repetitions)],
       ['Spécialités pratiquées', nombre(stats.specialites)],
       ['Établissements fréquentés', nombre(stats.etablissements)],
+      ...(stats.communes ? [['Communes (des établissements)', nombre(stats.communes)]] : []),
       ['Temps opératoire cumulé (une fois par opération)', `${nombre(stats.heures, 1)} h`],
     );
     if (objectifs.total) synthese.push(['Objectifs atteints (inventaire)', `${nombre(objectifs.atteints)} sur ${nombre(objectifs.total)}`]);
@@ -229,8 +230,13 @@ function rapport(contenu, { jour, nomInterne }) {
       },
         stats.parSpecialite.length > BARRES_MAX ? h('p', { class: 'aide' }, `Graphique : les ${BARRES_MAX} spécialités les plus fréquentes.`) : null,
         repartitionTableau('Spécialité', stats.parSpecialite)),
+      // Version 1.7 : la commune de chaque établissement (celle notée dans la liste, jamais celle d'un patient).
       sec('Par établissement', { insecable: stats.parEtablissement.length <= LIGNES_INSECABLES },
-        repartitionTableau('Établissement', stats.parEtablissement)),
+        repartitionTableau('Établissement', stats.parEtablissement,
+          (g) => (g.commune ? h('span', {}, g.cle, h('span', { class: 'sous-ligne' }, g.commune)) : g.cle))),
+      stats.parCommune.length ? sec('Par commune', { insecable: stats.parCommune.length <= LIGNES_INSECABLES },
+        h('p', { class: 'aide' }, 'Commune de l’établissement, notée dans Réglages → Listes → Établissements.'),
+        repartitionTableau('Commune', stats.parCommune)) : null,
       sec('Par service', { insecable: stats.parService.length <= LIGNES_INSECABLES },
         repartitionTableau('Service', stats.parService)),
       sec('Inventaire par intervention', {

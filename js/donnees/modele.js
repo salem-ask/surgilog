@@ -83,7 +83,8 @@ export function lireNumero(type, texte) {
  * et leur capacité (taille des menus déroulants du classeur, ligne 1 exclue).
  */
 export const LISTES = Object.freeze({
-  etablissements: Object.freeze({ titre: 'Établissements', colonne: 'A', capacite: 499 }),
+  // Version 1.7 : chaque établissement peut avoir sa commune (colonne AA de 09 Paramètres).
+  etablissements: Object.freeze({ titre: 'Établissements', colonne: 'A', capacite: 499, avecCommune: true }),
   services: Object.freeze({ titre: 'Services', colonne: 'B', capacite: 499 }),
   encadreurs: Object.freeze({ titre: 'Encadreurs', colonne: 'C', capacite: 499 }),
   specialites: Object.freeze({ titre: 'Spécialités', colonne: 'D', capacite: 99 }),
@@ -109,7 +110,7 @@ export const CHAMPS = Object.freeze({
   interventions: ['numero', 'operationId', 'ordre', 'nom', 'niveau', 'diagnostic', 'difficultes', 'resultat',
     'traitementPer', 'traitementPost'],
   gestes: ['numero', 'interventionId', 'lienTexte', 'ordre', 'geste', 'niveau', 'repetitions', 'maitrise', 'encadreur', 'commentaires'],
-  listes: ['liste', 'valeur', 'ordre', 'specialite', 'objectif', 'categorie'],
+  listes: ['liste', 'valeur', 'ordre', 'specialite', 'objectif', 'categorie', 'commune'],
   fiches: ['numero', 'intervention', 'rubriques', 'reglesOr'],
   notes: ['numero', 'date', 'sujet', 'specialite', 'interventionId', 'lienTexte', 'appris', 'questions', 'aReviser', 'references', 'statut'],
   evaluations: ['numero', 'competence', 'niveau', 'date', 'encadreur', 'commentaires'],
@@ -119,8 +120,11 @@ export const CHAMPS = Object.freeze({
   // Version 1.6 : une ligne peut être reliée à plusieurs interventions (montant compté une seule fois) :
   // interventionId = la 1re, autresInterventionIds = les suivantes (tableau ou null) ;
   // autresLiensTexte : liens du classeur introuvables (tableau de textes ou null), gardés tels quels.
+  // Version 1.7 : centres = établissements choisis par l'interne (null : trouvés d'après le journal) ;
+  // partsCentres = montant de chacun (même ordre, null : partagé à parts égales).
   finances: ['numero', 'date', 'precision', 'fin', 'sorte', 'montant', 'monnaie', 'approximatif',
-    'categorie', 'personne', 'interventionId', 'lienTexte', 'note', 'autresInterventionIds', 'autresLiensTexte'],
+    'categorie', 'personne', 'interventionId', 'lienTexte', 'note', 'autresInterventionIds', 'autresLiensTexte',
+    'centres', 'partsCentres'],
 });
 
 /** Champs techniques présents sur chaque enregistrement (pour la future synchronisation). */

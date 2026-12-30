@@ -17,9 +17,10 @@ const estIntervention = (r) => r.liste === 'interventions';
 /**
  * Champs des autres enregistrements qui contiennent une valeur de chaque liste :
  * [table, champ, filtre facultatif (seuls les enregistrements pour lesquels il est vrai comptent)].
+ * Un champ peut être un tableau de valeurs (centres choisis d'une ligne d'argent, version 1.7).
  */
 export const UTILISATIONS = Object.freeze({
-  etablissements: [['operations', 'etablissement'], ['stages', 'etablissement']],
+  etablissements: [['operations', 'etablissement'], ['stages', 'etablissement'], ['finances', 'centres']],
   services: [['operations', 'service'], ['stages', 'service']],
   encadreurs: [['operations', 'encadreur'], ['gestes', 'encadreur'], ['evaluations', 'encadreur'], ['stages', 'encadreur'],
     ['finances', 'personne']],
@@ -68,6 +69,9 @@ export function preparerAjout(etat, liste, champs, maintenant = horodatage()) {
   return nouvelEnregistrement(elementListe(liste, { ...champs, valeur: String(champs.valeur).trim() }, ordre), maintenant);
 }
 
+/** Vrai si le champ contient la valeur (champ simple, ou tableau de valeurs). */
+const utilise = (v, valeur) => (Array.isArray(v) ? v.includes(valeur) : v === valeur);
+
 /** Nombre d'enregistrements qui utilisent une valeur. */
 export function compterUtilisations(etat, liste, valeur) {
   let n = 0;
@@ -75,14 +79,14 @@ export function compterUtilisations(etat, liste, valeur) {
     for (const r of valeurs(etat[table])) {
       if (!actif(r)) continue;
       if (filtre && !filtre(r)) continue;
-      if (r[champ] === valeur) n += 1;
+      if (utilise(r[champ], valeur)) n += 1;
     }
   }
   return n;
 }
 
 /**
- * Prépare la modification d'un élément (nom, spécialité, objectif, catégorie).
+ * Prépare la modification d'un élément (nom, spécialité, objectif, catégorie, commune).
  * Si le nom change, les enregistrements qui l'utilisent sont mis à jour aussi.
  * Renvoie { listes: [...], operations: [...], ... } prêt pour depot.ecrire.
  */
@@ -93,10 +97,17 @@ export function preparerModification(etat, element, champs, maintenant = horodat
   if (nouveau.valeur !== element.valeur) {
     for (const [table, champ, filtre] of UTILISATIONS[element.liste] || []) {
       for (const r of valeurs(etat[table])) {
-        if (!actif(r) || r[champ] !== element.valeur) continue;
+        if (!actif(r) || !utilise(r[champ], element.valeur)) continue;
         if (filtre && !filtre(r)) continue;
         if (!modifs[table]) modifs[table] = [];
-        modifs[table].push({ ...r, [champ]: nouveau.valeur, modifieLe: maintenant });
+        const deja = modifs[table].find((x) => x.id === r.id);
+        const base = deja || r;
+        const v = Array.isArray(base[champ])
+          ? base[champ].map((x) => (x === element.valeur ? nouveau.valeur : x))
+          : nouveau.valeur;
+        const maj = { ...base, [champ]: v, modifieLe: maintenant };
+        if (deja) modifs[table][modifs[table].indexOf(deja)] = maj;
+        else modifs[table].push(maj);
       }
     }
   }

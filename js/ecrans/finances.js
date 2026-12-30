@@ -4,6 +4,8 @@
 // #/finance (nouvelle ligne ; ?sorte=…&intervention=<id> depuis une opération), #/finance/<id> (modifier).
 // Version 1.6 : une ligne peut être reliée à plusieurs interventions ; son montant n'est jamais divisé
 // ni compté deux fois (une seule fois dans le bilan, en entier sur chaque intervention liée).
+// Version 1.7 : le centre (établissement) de chaque ligne est trouvé tout seul d'après le journal
+// (js/calculs/centres.js) ; on peut le choisir soi-même. Répartitions « Par centre » et « Par commune ».
 // Ces données restent sur le téléphone : elles ne vont JAMAIS dans le bilan de formation (rapport PDF).
 
 import { etat, ecrire, lireMeta, metaCompteurs, surChangement } from '../donnees/depot.js';
@@ -12,7 +14,7 @@ import {
   RAPPEL_CONFIDENTIALITE, formaterNumero,
 } from '../donnees/modele.js';
 import {
-  listeCategories, normaliserFinance, verifierFinance, preparerFinance, brouillonDepuisFinance,
+  listeCategories, normaliserFinance, verifierFinance, preparerFinance, brouillonDepuisFinance, lireMontant,
 } from '../donnees/finances.js';
 import { preparerSuppressionSimple } from '../donnees/carnets.js';
 import { AVERTISSEMENT_SAUVEGARDE } from '../donnees/sauvegarde.js';
@@ -20,15 +22,19 @@ import {
   lignesFinances, choixFinancesParDefaut, lireChoixFinances, parametresChoixFinances, bornesChoixFinances,
   lignesDeLaPeriode, totauxFinances, texteSomme, texteMontantLigne, contientEstimation, libelleQuand,
   parCategorie, parMois, parPersonne, parStage, csvFinances, nomFichierCsvFinances, PERIODES_FINANCES, SIGNE_APPROX,
-  interventionsDeLaLigne, liensTexteDe, lieeA,
+  interventionsDeLaLigne, liensTexteDe, lieeA, enCentimes, formaterMontant,
 } from '../calculs/finances.js';
+import {
+  contexteCentres, centresDeLaLigne, texteCentres, communesDe, parCentre, parCommune, ORIGINES, CENTRES_MAX, CENTRE_NON_PRECISE,
+  nomCentre, texteMontantPart,
+} from '../calculs/centres.js';
 import { stagesDates, stageDe, nomStage, datesStage, HORS_STAGE } from '../calculs/stages.js';
 import { aujourdhui, ajouterJours, estDateIso } from '../calculs/dates.js';
 import { correspond } from '../calculs/texte.js';
 import { h, remplacer, idUnique, nombre, pluriel, annoncer } from '../ui/dom.js';
 import { champRecherche, menuListe, confirmer, toast, message, dialogue } from '../ui/composants.js';
 import { telecharger } from '../ui/fichiers.js';
-import { valeursListe, vueActuelle, ajouterDansListe, etiquetteIntervention, titre } from './commun.js';
+import { valeursListe, vueActuelle, ajouterDansListe, etiquetteIntervention, titre, nomEtablissement } from './commun.js';
 
 /** Explication de chaque sorte, sous son bouton. */
 const AIDES_SORTES = Object.freeze({
@@ -101,7 +107,43 @@ function carteRepartition(titreCarte, lignes, colonnes, aide) {
 
 const COLONNES_TROIS = [['depense', 'Dépensé'], ['recu', 'Reçu'], ['payePourMoi', 'Payé pour moi']];
 
-function ligneFinance(l, vue) {
+/**
+ * Cartes « Par centre » et « Par commune » (version 1.7), seulement si au moins un centre est connu.
+ * Une ligne partagée entre plusieurs centres y compte pour sa part (≈ si l'app l'a calculée).
+ */
+function cartesCentres(comptees, ctx) {
+  const centres = parCentre(comptees, ctx, valeursListe('etablissements'));
+  if (!centres.some((r) => r.cle !== CENTRE_NON_PRECISE)) return [];
+  const partagee = centres.some((r) => r.partagee);
+  const aide = [
+    'Centre trouvé d’après ton journal, tes interventions liées ou ton stage (sauf si tu l’as choisi).',
+    partagee ? `${SIGNE_APPROX} : ligne partagée entre plusieurs centres selon les jours où tu y as opéré.` : null,
+  ].filter(Boolean).join(' ');
+  const communes = parCommune(comptees, ctx);
+  return [
+    carteRepartition('Par centre', centres, COLONNES_TROIS, aide),
+    communes.length ? carteRepartition('Par commune', communes, COLONNES_TROIS, 'Commune du centre, notée dans Réglages → Listes → Établissements.') : null,
+  ];
+}
+
+/** Ligne « Centre : … » d'une ligne d'argent (version 1.7), ou null si aucun centre n'est connu. */
+function ligneCentres(l, ctx) {
+  const res = centresDeLaLigne(l, ctx);
+  // Un seul centre : avec sa commune ; plusieurs : les noms et leur part (la commune est dans « Par centre »).
+  const texte = texteCentres(res, l.f, { communes: res.parts.length === 1 ? ctx.communes : null });
+  if (!texte) return null;
+  const origine = ORIGINES[res.origine];
+  return h('div', { class: 'discret' }, `${res.parts.length > 1 ? 'Centres' : 'Centre'} : ${texte}`,
+    origine ? h('span', { class: 'origine-centre' }, ` · ${origine}`) : null);
+}
+
+/** Textes des centres et des communes d'une ligne, pour la recherche et le CSV. */
+function textesCentres(l, ctx, separateur = ', ') {
+  const res = centresDeLaLigne(l, ctx);
+  return [texteCentres(res, l.f, { separateur }), communesDe(res).join(separateur)];
+}
+
+function ligneFinance(l, vue, ctx) {
   const f = l.f;
   const liees = textesInterventions(f, vue);
   const noms = liees.length > 1 ? textesInterventions(f, vue, { court: true }) : [];
@@ -114,6 +156,7 @@ function ligneFinance(l, vue) {
     !l.complete ? h('div', {}, h('span', { class: 'badge badge-erreur' }, 'À compléter : pas comptée')) : null,
     liees.length === 1 ? h('div', { class: 'discret' }, `Intervention : ${liees[0]}`) : null,
     liees.length > 1 ? h('div', { class: 'discret' }, h('strong', {}, `Partagée entre ${liees.length} interventions`), ` : ${noms.join(', ')}`) : null,
+    ctx ? ligneCentres(l, ctx) : null,
     f.note ? h('p', { class: 'apercu' }, f.note) : null));
 }
 
@@ -145,7 +188,7 @@ function menuSimple(etiquette, options, valeur, surChoix) {
 }
 
 /** Exporte les lignes affichées en CSV, après l'avertissement « données personnelles ». */
-async function exporterCsv(lignes, vue, libelle) {
+async function exporterCsv(lignes, vue, libelle, ctx) {
   const nom = nomFichierCsvFinances(aujourdhui());
   const ok = await dialogue({
     titre: 'Exporter en CSV',
@@ -160,7 +203,8 @@ async function exporterCsv(lignes, vue, libelle) {
     ],
   });
   if (ok !== true) return;
-  telecharger(nom, csvFinances([...lignes].reverse(), (f) => textesInterventions(f, vue)), 'text/csv;charset=utf-8');
+  telecharger(nom, csvFinances([...lignes].reverse(), (f) => textesInterventions(f, vue), (l) => textesCentres(l, ctx, ' ; ')),
+    'text/csv;charset=utf-8');
   toast('Fichier CSV enregistré.');
 }
 
@@ -195,18 +239,19 @@ export const ecranFinances = {
     let calcul = null;
     function calculer() {
       const vue = vueActuelle();
+      const ctx = contexteCentres(vue);
       const lignes = lignesFinances(etat.finances, vue.stages);
       if (interventionId) {
         const liees = lignes.filter((l) => lieeA(l.f, interventionId));
         calcul = {
-          vue, toutes: liees, bornes: { libelle: 'Toute la formation' },
+          vue, ctx, toutes: liees, bornes: { libelle: 'Toute la formation' },
           comptees: liees.filter((l) => l.complete), aCheval: [], incompletes: liees.filter((l) => !l.complete),
         };
         return;
       }
       const bornes = bornesChoixFinances(choix, { stages: vue.stages, jour });
       const { comptees, aCheval } = lignesDeLaPeriode(lignes, choix, bornes);
-      calcul = { vue, toutes: lignes, bornes, comptees, aCheval, incompletes: lignes.filter((l) => !l.complete) };
+      calcul = { vue, ctx, toutes: lignes, bornes, comptees, aCheval, incompletes: lignes.filter((l) => !l.complete) };
     }
 
     function changerChoix(nouveau) {
@@ -240,7 +285,7 @@ export const ecranFinances = {
     }
 
     function rendreBilan() {
-      const { comptees, aCheval, bornes, incompletes } = calcul;
+      const { comptees, aCheval, bornes, incompletes, ctx } = calcul;
       if (!bornes) {
         remplacer(zoneBilan, message('alerte', 'Choisis la période', ['Il manque le mois, l’année ou le stage.']));
         return;
@@ -280,6 +325,7 @@ export const ecranFinances = {
         plusieursMois ? carteRepartition('Mois par mois', parMois(comptees), COLONNES_TROIS,
           comptees.some((l) => l.plusieursMois) ? 'Une estimation sur plusieurs mois n’est jamais répartie entre les mois : elle est comptée à part.' : null) : null,
         carteRepartition('Par personne', parPersonne(comptees), [['recu', 'Reçu de'], ['payePourMoi', 'Payé pour toi'], ['depense', 'Dépensé']]),
+        ...cartesCentres(comptees, ctx),
         stagesExistent && choix.type !== 'stage' && !interventionId ? carteRepartition('Par stage', parStage(comptees), COLONNES_TROIS) : null);
     }
 
@@ -305,7 +351,8 @@ export const ecranFinances = {
           if (!recherche.trim()) return true;
           const f = l.f;
           const texte = [f.categorie, f.personne, f.note, f.sorte, LIBELLES_SORTES[f.sorte], f.monnaie, libelleQuand(f),
-            texteMontantLigne(f), formaterNumero('FIN', f.numero), ...textesInterventions(f, vue)].filter(Boolean).join(' ');
+            texteMontantLigne(f), formaterNumero('FIN', f.numero), ...textesInterventions(f, vue), ...textesCentres(l, calcul.ctx)]
+            .filter(Boolean).join(' ');
           return correspond(texte, recherche);
         }),
       };
@@ -327,10 +374,10 @@ export const ecranFinances = {
           h('p', { class: 'discret' }, gardees.length === base.length ? pluriel(base.length, 'ligne') : `${nombre(gardees.length)} sur ${pluriel(base.length, 'ligne')}`),
           gardees.length ? h('button', {
             type: 'button', class: 'bouton-lien non-imprime',
-            onclick: () => exporterCsv(gardees, vue, calcul.bornes?.libelle || 'Toute la formation'),
+            onclick: () => exporterCsv(gardees, vue, calcul.bornes?.libelle || 'Toute la formation', calcul.ctx),
           }, 'Exporter en CSV') : null),
         gardees.length
-          ? h('section', { class: 'carte' }, h('ul', { class: 'liste-simple' }, gardees.map((l) => ligneFinance(l, vue))))
+          ? h('section', { class: 'carte' }, h('ul', { class: 'liste-simple' }, gardees.map((l) => ligneFinance(l, vue, calcul.ctx))))
           : h('div', { class: 'carte vide' }, h('p', {}, base.length ? 'Aucune ligne ne correspond.' : 'Aucune ligne pour cette période.')));
     }
 
@@ -516,6 +563,135 @@ function champInterventions({ vue, ids, textes, jour, surChangement }) {
   };
 }
 
+/**
+ * Centre de la ligne (version 1.7). Par défaut, l'app le trouve d'après le journal : une ligne le dit,
+ * avec « Changer ». Changer = choisir soi-même un ou plusieurs centres et, si on veut, le montant de chacun
+ * (leur total doit faire le montant de la ligne ; sans montants, la ligne est partagée à parts égales).
+ * apercu() : ligne de travail de la saisie en cours (null si la date manque) ; monnaie() : monnaie choisie.
+ * surChangement(centres ou null, textes des montants). maj() : à appeler quand la saisie change.
+ */
+function champCentres({ ctx, centres, partsTexte, apercu, monnaie, surChangement }) {
+  let choisis = Array.isArray(centres) && centres.length ? [...centres] : null; // null : d'après le journal
+  let montants = choisis ? choisis.map((_, i) => (Array.isArray(partsTexte) ? partsTexte[i] ?? '' : '')) : [];
+  const idEt = idUnique('centres');
+  const zone = h('div');
+  const zoneAuto = h('div', { 'aria-live': 'polite' });
+  const zoneTotal = h('p', { class: 'aide', 'aria-live': 'polite' });
+  const prevenir = () => surChangement(choisis ? [...choisis] : null, choisis ? [...montants] : []);
+
+  function rendreAuto() {
+    const l = apercu();
+    const res = l ? centresDeLaLigne(l, ctx) : null;
+    const texte = res ? texteCentres(res, l.f, { communes: ctx.communes }) : null;
+    const origine = res ? ORIGINES[res.origine] : null;
+    const plusieurs = Boolean(texte) && res.parts.length > 1;
+    const avecMontant = typeof l?.f.montant === 'number';
+    remplacer(zoneAuto,
+      h('p', { class: 'ligne-centre' },
+        h('strong', {}, plusieurs ? 'Centres' : 'Centre'),
+        origine ? h('span', { class: 'discret' }, ` (${origine})`) : null,
+        ' : ',
+        plusieurs ? null : texte || (l ? 'non précisé' : 'choisis d’abord la date')),
+      plusieurs ? h('ul', { class: 'parts-centres' }, res.parts.map((x) => h('li', {},
+        h('span', {}, nomCentre(x.centre, ctx.communes)),
+        avecMontant ? h('span', { class: 'sans-coupure' }, texteMontantPart(x, l.f.monnaie)) : null))) : null,
+      res && res.parts.length > 1 && res.parts.some((x) => x.estime)
+        ? h('p', { class: 'aide' }, 'Partagé selon les jours où tu as opéré dans chaque centre, seulement pour tes statistiques : la ligne garde son montant entier.')
+        : null,
+      !texte && l ? h('p', { class: 'aide' }, 'Aucune opération ni stage à cette date dans ton journal.') : null);
+  }
+
+  function passerEnChoix() {
+    const l = apercu();
+    const res = l ? centresDeLaLigne(l, ctx) : null;
+    choisis = res ? res.parts.map((x) => x.centre).filter(Boolean) : [];
+    montants = choisis.map(() => '');
+    prevenir();
+    rendre();
+    zone.querySelector('select')?.focus();
+  }
+
+  function majTotal() {
+    if (!choisis || choisis.length < 2) { remplacer(zoneTotal); return; }
+    const m = monnaie();
+    const remplis = montants.filter((t) => String(t ?? '').trim());
+    if (!remplis.length) {
+      zoneTotal.textContent = 'Montant de chaque centre : facultatif. Sans montants, la ligne est partagée à parts égales entre eux.';
+      return;
+    }
+    let somme = 0;
+    for (const t of remplis) {
+      const lu = lireMontant(t, m);
+      if (lu.erreur || lu.valeur === null) { zoneTotal.textContent = lu.erreur || ''; return; }
+      somme += enCentimes(lu.valeur);
+    }
+    const l = apercu();
+    const total = l && typeof l.f.montant === 'number' ? enCentimes(l.f.montant) : null;
+    if (total === null) { zoneTotal.textContent = `Total des centres : ${formaterMontant(somme, m)}.`; return; }
+    const ecart = total - somme;
+    const suite = ecart > 0 ? ` : il manque ${formaterMontant(ecart, m)}` : ecart < 0 ? ` : ${formaterMontant(-ecart, m)} de trop` : '';
+    zoneTotal.textContent = ecart === 0 && remplis.length === choisis.length
+      ? `Total des centres : ${formaterMontant(somme, m)} ✓`
+      : `Total des centres : ${formaterMontant(somme, m)} sur ${formaterMontant(total, m)}${suite}.`;
+  }
+
+  function rendre() {
+    if (!choisis) {
+      rendreAuto();
+      remplacer(zone, zoneAuto, h('button', { type: 'button', class: 'bouton-lien', onclick: passerEnChoix }, 'Changer le centre'));
+      return;
+    }
+    const plusieurs = choisis.length > 1;
+    const cartes = choisis.map((c, i) => {
+      const entree = plusieurs ? h('input', {
+        type: 'text', inputMode: 'decimal', autocomplete: 'off', value: montants[i] || '', placeholder: 'Montant',
+        class: 'part-centre', 'aria-label': `Montant pour ${c}`,
+        oninput: () => { montants[i] = entree.value; prevenir(); majTotal(); },
+      }) : null;
+      return h('li', { class: 'choisi choisi-centre' },
+        h('div', {}, h('strong', {}, nomEtablissement(c))),
+        entree,
+        h('button', {
+          type: 'button', class: 'bouton-retirer', 'aria-label': `Retirer ${c}`,
+          onclick: () => { choisis.splice(i, 1); montants.splice(i, 1); prevenir(); rendre(); annoncer(`Retiré : ${c}`); },
+        }, '✕'));
+    });
+    const menu = menuListe({
+      etiquette: choisis.length ? 'Ajouter un centre' : 'Choisir le centre',
+      valeurs: () => valeursListe('etablissements').filter((e) => !choisis.includes(e)),
+      valeur: null,
+      facultatif: false,
+      libelle: nomEtablissement,
+      surChoix: (v) => {
+        if (!v || choisis.includes(v) || choisis.length >= CENTRES_MAX) return;
+        choisis.push(v);
+        montants.push('');
+        prevenir();
+        rendre();
+        annoncer(`Ajouté : ${v}`);
+      },
+      surAjout: () => ajouterDansListe('etablissements'),
+    });
+    remplacer(zone,
+      cartes.length ? h('ul', { class: 'liens-choisis', 'aria-labelledby': idEt }, cartes) : null,
+      plusieurs ? zoneTotal : null,
+      choisis.length < CENTRES_MAX ? menu.element : null,
+      h('button', {
+        type: 'button', class: 'bouton-lien',
+        onclick: () => { choisis = null; montants = []; prevenir(); rendre(); annoncer('Centre trouvé d’après ton journal.'); },
+      }, '↺ Le trouver d’après mon journal'));
+    majTotal();
+  }
+
+  rendre();
+  return {
+    element: h('div', { class: 'champ champ-centres' },
+      h('span', { class: 'etiquette', id: idEt }, 'Centre (hôpital)'),
+      zone),
+    maj() { if (choisis) majTotal(); else rendreAuto(); },
+  };
+}
+
 export const ecranFinance = {
   afficher(conteneur, { params, requete }) {
     const id = params[0] || null;
@@ -548,13 +724,23 @@ export const ecranFinance = {
         categorie: categorieDepart, personne: ligneDepart?.encadreur || null,
         // Depuis une opération : toutes ses interventions, celle de départ en premier (on retire les autres au besoin).
         interventionIds: ligneDepart ? interventionsDeLOperation(vue, ligneDepart) : [], liensTexte: [], note: null,
+        // Version 1.7 : centre trouvé d'après le journal (null) tant qu'on ne le choisit pas.
+        centres: null, partsTexte: [],
       };
     }
     // Où revenir : l'opération si la ligne a été commencée depuis elle, sinon la liste.
     const retour = ligneDepart ? `#/operation/${ligneDepart.operation.id}` : '#/finances';
     document.body.classList.add('mode-saisie');
     let modifie = false;
-    const changement = () => { modifie = true; };
+    // Le centre affiché suit la date, le montant et les interventions : il est recalculé à chaque changement.
+    let majCentres = null;
+    const changement = () => { modifie = true; majCentres?.(); };
+    const ctxCentres = contexteCentres(vue);
+    const apercu = () => {
+      const b = normaliserFinance({ ...brouillon, centres: null });
+      if (!estDateIso(b.date)) return null;
+      return lignesFinances([{ ...b, id: 'apercu', supprimeLe: null }], vue.stages)[0] || null;
+    };
     const annees = anneesProposees([], jour, etat.reglages?.dateDebut,
       ...[brouillon.date, brouillon.mois, brouillon.moisDebut, brouillon.moisFin].filter(Boolean).map((d) => d.slice(0, 4)));
     const stages = stagesDates(vue.stages);
@@ -691,6 +877,15 @@ export const ecranFinance = {
         jour: () => (brouillon.precision === 'Jour' && estDateIso(brouillon.date) ? brouillon.date : null),
         surChangement: (ids, textes) => { brouillon.interventionIds = ids; brouillon.liensTexte = textes; changement(); },
       });
+      const centres = champCentres({
+        ctx: ctxCentres,
+        centres: brouillon.centres,
+        partsTexte: brouillon.partsTexte,
+        apercu,
+        monnaie: () => brouillon.monnaie,
+        surChangement: (c, textes) => { brouillon.centres = c; brouillon.partsTexte = textes; changement(); },
+      });
+      majCentres = centres.maj;
       const idNote = idUnique('note');
       const note = h('textarea', { id: idNote, rows: 3, class: 'texte-extensible', oninput: () => { brouillon.note = note.value; changement(); } });
       note.value = brouillon.note || '';
@@ -727,6 +922,7 @@ export const ecranFinance = {
               ...brouillon, montantTexte: '', note: null,
               personne: ligneDepart ? brouillon.personne : null,
               interventionIds: ligneDepart ? brouillon.interventionIds : [], liensTexte: [],
+              centres: null, partsTexte: [],
             };
             rendre();
             conteneur.querySelector(`#${CSS.escape(idMontantCourant)}`)?.focus();
@@ -781,6 +977,7 @@ export const ecranFinance = {
           h('label', { class: 'case' }, approximatif,
             h('span', {}, 'Montant approximatif', h('span', { class: 'facultatif' }, ` (marqué ${SIGNE_APPROX} : une estimation, à remplacer plus tard si tu retrouves le vrai montant)`)))),
         h('section', { class: 'carte' }, precision.element, zoneQuand, zoneStage),
+        h('section', { class: 'carte' }, centres.element),
         h('section', { class: 'carte' },
           h('h2', {}, 'Détails', h('span', { class: 'facultatif' }, ' (facultatif)')),
           categorie.element,

@@ -90,6 +90,16 @@ function texteAutresLiens(r, etiquettes) {
   return textes.length ? textes.join('\n') : null;
 }
 
+/**
+ * Case « Centres choisis » (version 1.7) : un centre par ligne, suivi de « : montant » si les montants
+ * par centre sont notés (« TEST Hôpital A : 30000 »). Vide : le centre suit le registre.
+ */
+function texteCentresChoisis(r) {
+  if (!Array.isArray(r.centres) || !r.centres.length) return null;
+  const parts = Array.isArray(r.partsCentres) && r.partsCentres.length === r.centres.length ? r.partsCentres : null;
+  return r.centres.map((c, i) => (parts ? `${c} : ${String(parts[i]).replace('.', ',')}` : c)).join('\n');
+}
+
 function preparerOnglets(jeu) {
   const operations = new Map((jeu.operations || []).map((o) => [o.id, o]));
   const interventions = actifs(jeu.interventions);
@@ -130,6 +140,7 @@ function preparerOnglets(jeu) {
         let cellule;
         if (c.champ === 'lien') cellule = lien(r.interventionId, r.lienTexte);
         else if (c.champ === 'autresLiens') cellule = texte(texteAutresLiens(r, etiquettes));
+        else if (c.champ === 'centresChoisis') cellule = texte(texteCentresChoisis(r));
         else if (c.champ === 'rubriques') cellule = texte(Array.isArray(r.rubriques) ? r.rubriques[c.rang] : null);
         else cellule = valeurCellule(c, r[c.champ]);
         valeurs.set(c.col, cellule);
@@ -160,6 +171,7 @@ function preparerParametres(jeu) {
       if (def.avecSpecialite) mettre(ligne, PARAMETRES.specialiteIntervention, e ? texte(e.specialite) : null);
       if (def.avecObjectif) mettre(ligne, PARAMETRES.objectifIntervention, e ? nombreCellule(e.objectif) : null);
       if (def.avecCategorie) mettre(ligne, PARAMETRES.categorieCompetence, e ? texte(e.categorie) : null);
+      if (def.avecCommune) mettre(ligne, PARAMETRES.communeEtablissement, e ? texte(e.commune) : null);
     }
   }
   const u = /^([A-Z]+)(\d+)$/.exec(PARAMETRES.dateDebut);
@@ -209,10 +221,13 @@ export function verifierExport(jeu) {
       const lieu = formaterNumero(def.numero, r.numero) || def.nom;
       for (const [k, v] of Object.entries(r)) {
         if (k === 'rubriques' && Array.isArray(v)) v.forEach((x) => verifierTexte(x, lieu));
-        else if (k === 'autresLiensTexte' || k === 'autresInterventionIds') continue;
+        else if (['autresLiensTexte', 'autresInterventionIds', 'centres', 'partsCentres'].includes(k)) continue;
         else verifierTexte(v, lieu);
       }
-      if (cle === 'finances') verifierTexte(texteAutresLiens(r, etiquettes), `${lieu} (autres interventions liées)`);
+      if (cle === 'finances') {
+        verifierTexte(texteAutresLiens(r, etiquettes), `${lieu} (autres interventions liées)`);
+        verifierTexte(texteCentresChoisis(r), `${lieu} (centres choisis)`);
+      }
     }
   }
   if (erreurs.length > ERREURS_MAX) {

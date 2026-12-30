@@ -11,7 +11,7 @@ import { statutStage, nomStage, datesStage, HORS_STAGE } from '../calculs/stages
 import { aujourdhui, estDateIso, versFr } from '../calculs/dates.js';
 import { h, remplacer, idUnique, nombre, pluriel } from '../ui/dom.js';
 import { menuListe, confirmer, toast, message } from '../ui/composants.js';
-import { valeursListe, vueActuelle, ajouterDansListe, titre } from './commun.js';
+import { valeursListe, vueActuelle, ajouterDansListe, titre, nomEtablissement } from './commun.js';
 
 const CLASSE_STATUT = {
   'En cours': 'badge badge-succes',
@@ -46,7 +46,7 @@ function carteStage(st, interventions, jour) {
   return h('li', {}, h('div', { class: 'stage' },
     h('div', { class: 'ligne-lien-entete' },
       h('a', { class: 'ligne-lien-titre', href: `#/stage/${st.id}`, 'aria-label': `Modifier le stage ${nomStage(st)}` },
-        [st.etablissement, st.service].filter(Boolean).join(' · ') || 'Lieu à compléter'),
+        [nomEtablissement(st.etablissement), st.service].filter(Boolean).join(' · ') || 'Lieu à compléter'),
       badgeStatut(statut)),
     h('div', { class: 'discret' }, [formaterNumero('STG', st.numero), st.specialite].filter(Boolean).join(' · ')),
     h('div', {}, datesStage(st)),
@@ -136,6 +136,7 @@ export const ecranStage = {
       surChoix: (v) => { brouillon[champ] = v; changement(); },
       surAjout: () => ajouterDansListe(liste),
       facultatif: champ === 'specialite' || champ === 'encadreur',
+      libelle: champ === 'etablissement' ? nomEtablissement : undefined,
     }));
 
     function champDate(champ, etiquette, { obligatoire = false, aide } = {}) {

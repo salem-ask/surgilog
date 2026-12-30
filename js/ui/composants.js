@@ -71,6 +71,7 @@ export async function informer(titre, messages) {
 
 /**
  * Petit formulaire dans un dialogue. champs : [{ nom, etiquette, type: 'texte'|'select', options, valeur, aide, obligatoire }].
+ * Un champ texte peut proposer des suggestions (suggestions: [textes], liste du navigateur, rien d'imposé).
  * Renvoie un objet { nom: valeur } ou null si annulé.
  */
 export async function formulaire(titre, champs, { ok = 'Enregistrer', intro, autres = [] } = {}) {
@@ -91,10 +92,17 @@ export async function formulaire(titre, champs, { ok = 'Enregistrer', intro, aut
     } else {
       entree = h('input', { id, type: 'text', value: c.valeur ?? '', autocomplete: 'off' });
     }
+    let suggestions = null;
+    if (c.suggestions && c.suggestions.length) {
+      const idListe = idUnique('sugg');
+      entree.setAttribute('list', idListe);
+      suggestions = h('datalist', { id: idListe }, c.suggestions.map((v) => h('option', { value: v })));
+    }
     entrees[c.nom] = entree;
     corps.push(h('div', { class: 'champ' },
       h('label', { for: id }, c.etiquette, c.obligatoire ? null : h('span', { class: 'facultatif' }, ' (facultatif)')),
       entree,
+      suggestions,
       c.aide ? h('p', { class: 'aide' }, c.aide) : null));
   }
   corps.push(erreur);
@@ -347,9 +355,10 @@ export function segment({ etiquette, options, valeur = null, surChoix, facultati
 
 /**
  * Menu déroulant d'une liste des réglages, avec « ＋ Ajouter… » en dernier choix.
- * surAjout() → promesse de la valeur ajoutée (ou null).
+ * surAjout() → promesse de la valeur ajoutée (ou null). libelle(v) : texte affiché pour une valeur
+ * (« Hôpital A (Commune) ») ; la valeur enregistrée reste v.
  */
-export function menuListe({ etiquette, valeurs, valeur = null, surChoix, surAjout, facultatif = true, aide }) {
+export function menuListe({ etiquette, valeurs, valeur = null, surChoix, surAjout, facultatif = true, aide, libelle = (v) => v }) {
   const id = idUnique('menu');
   const AJOUT = '\u0000ajout';
   const select = h('select', { id });
@@ -358,7 +367,7 @@ export function menuListe({ etiquette, valeurs, valeur = null, surChoix, surAjou
     if (courante && !liste.includes(courante)) liste.unshift(courante);
     remplacer(select,
       h('option', { value: '' }, '— Choisir —'),
-      liste.map((v) => h('option', { value: v, selected: v === courante }, v)),
+      liste.map((v) => h('option', { value: v, selected: v === courante }, libelle(v))),
       surAjout ? h('option', { value: AJOUT }, '＋ Ajouter à la liste…') : null);
     select.value = courante || '';
   }

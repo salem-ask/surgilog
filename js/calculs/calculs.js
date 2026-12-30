@@ -41,6 +41,32 @@ export function indexInterventions(listes) {
   return index;
 }
 
+/**
+ * Index nom d'établissement → commune (version 1.7), d'après la liste des établissements.
+ * Seuls les établissements qui ont une commune y sont.
+ */
+export function indexCommunes(listes) {
+  const index = new Map();
+  for (const el of listes.etablissements || []) {
+    const k = cle(el.valeur);
+    const commune = typeof el.commune === 'string' ? el.commune.trim() : '';
+    if (k && commune && !index.has(k)) index.set(k, commune);
+  }
+  return index;
+}
+
+/** Commune d'un établissement (null si elle n'est pas notée dans la liste). */
+export function communeDe(etablissement, communes) {
+  if (!etablissement || !communes) return null;
+  return communes.get(cle(etablissement)) || null;
+}
+
+/** « Hôpital A (Commune) », ou le nom seul si sa commune n'est pas notée. */
+export function avecCommune(etablissement, communes) {
+  const c = communeDe(etablissement, communes);
+  return c ? `${etablissement} (${c})` : etablissement;
+}
+
 /** Spécialité déduite de la liste ; « Non classée » si l'intervention n'y est pas. */
 export function specialiteDe(nom, index) {
   if (!nom) return null;
@@ -64,6 +90,7 @@ export function construireVue(donnees) {
   for (const op of valeurs(donnees.operations)) if (actif(op)) operations.set(op.id, op);
   const listes = listesActives(donnees.listes);
   const index = indexInterventions(listes);
+  const communes = indexCommunes(listes);
   const debut = donnees.reglages?.dateDebut || null;
   const stages = stagesDates(donnees.stages);
 
@@ -83,6 +110,7 @@ export function construireVue(donnees) {
       niveau: itv.niveau || null,
       diagnostic: itv.diagnostic || null,
       etablissement: op.etablissement || null,
+      commune: communeDe(op.etablissement, communes),
       service: op.service || null,
       encadreur: op.encadreur || null,
       specialite: specialiteDe(itv.nom, index),
@@ -103,7 +131,7 @@ export function construireVue(donnees) {
 
   const actifs = (t) => valeurs(donnees[t]).filter(actif);
   return {
-    operations, lignes, lignesParId, gestes, listes, index, debut, stages,
+    operations, lignes, lignesParId, gestes, listes, index, communes, debut, stages,
     fiches: actifs('fiches'), notes: actifs('notes'), evaluations: actifs('evaluations'),
   };
 }
@@ -191,6 +219,7 @@ export function passeFiltres(ligne, f = {}) {
   if (f.intervention && ligne.nom !== f.intervention) return false;
   if (f.niveau && ligne.niveau !== f.niveau) return false;
   if (f.etablissement && ligne.etablissement !== f.etablissement) return false;
+  if (f.commune && ligne.commune !== f.commune) return false;
   if (f.service && ligne.service !== f.service) return false;
   // Stage : identifiant du stage, ou « hors » pour les interventions hors stage.
   if (f.stage === 'hors' && ligne.stage) return false;
@@ -200,7 +229,7 @@ export function passeFiltres(ligne, f = {}) {
     const itv = ligne.intervention;
     const texte = [
       ligne.nom, ligne.niveau, ligne.specialite, ligne.diagnostic, itv.difficultes, itv.resultat,
-      itv.traitementPer, itv.traitementPost, op.etablissement, op.service, op.encadreur, op.urgence, op.typeIntervention, op.anesthesie,
+      itv.traitementPer, itv.traitementPost, op.etablissement, ligne.commune, op.service, op.encadreur, op.urgence, op.typeIntervention, op.anesthesie,
       versFr(ligne.date), formaterNumero('INT', ligne.numero),
     ].filter(Boolean).join(' ');
     if (!correspond(texte, f.recherche)) return false;
@@ -265,7 +294,7 @@ export function resumeObjectifs(groupes) {
 
 /**
  * Écran « Inventaire et objectifs » (comme « 07 Inventaire chirurgical ») : les interventions qui
- * passent les filtres (spécialité, intervention, année, mois, établissement, service), et, si
+ * passent les filtres (spécialité, intervention, année, mois, établissement, commune, service), et, si
  * avecObjectifs, celles qui ont un objectif mais pas encore de ligne.
  */
 export function inventaireFiltre(vue, filtres = {}, { avecObjectifs = true } = {}) {
@@ -360,6 +389,9 @@ export function moisDeLaPeriode(debut, fin) {
   return liste;
 }
 
+const NON_RENSEIGNE = '(non renseigné)';
+export const COMMUNE_NON_RENSEIGNEE = '(commune non renseignée)';
+
 function repartition(lignes, cleDe, total) {
   const groupes = new Map();
   for (const l of lignes) {
@@ -390,6 +422,7 @@ export function statistiques(vue, debut, fin) {
   }
   const specialites = new Set(lignes.map((l) => l.specialite).filter((s) => s && s !== NON_CLASSEE));
   const etablissements = new Set(lignes.map((l) => l.etablissement).filter(Boolean));
+  const communes = new Set(lignes.map((l) => l.commune).filter(Boolean));
 
   const parNiveau = NIVEAUX_PARTICIPATION.map((niveau) => {
     const n = lignes.filter((l) => l.niveau === niveau).length;
@@ -417,12 +450,16 @@ export function statistiques(vue, debut, fin) {
     repetitions,
     specialites: specialites.size,
     etablissements: etablissements.size,
+    communes: communes.size,
     heures: minutes / 60,
     parNiveau,
     sansNiveau,
     parMois,
     parSpecialite: repartition(lignes, (l) => l.specialite || NON_CLASSEE, total),
-    parEtablissement: repartition(lignes, (l) => l.etablissement || '(non renseigné)', total),
+    parEtablissement: repartition(lignes, (l) => l.etablissement || NON_RENSEIGNE, total)
+      .map((g) => ({ ...g, commune: g.cle === NON_RENSEIGNE ? null : communeDe(g.cle, vue.communes) })),
+    // Version 1.7 : par commune (celle de l'établissement), seulement si au moins une commune est notée.
+    parCommune: communes.size ? repartition(lignes, (l) => l.commune || COMMUNE_NON_RENSEIGNEE, total) : [],
     parService: repartition(lignes, (l) => l.service || '(non renseigné)', total),
     inventaire: inventaire(lignes, vue.index),
   };

@@ -135,6 +135,12 @@ export const ONGLETS = Object.freeze({
         col: 'M', entete: 'Autres interventions liées (une par ligne)', champ: 'autresLiens', type: 'liens',
         ajoutee: true, depuis: '1.6', champs: ['autresInterventionIds', 'autresLiensTexte'],
       },
+      // Colonne ajoutée en version 1.7 : centres choisis (un par ligne, « : montant » facultatif).
+      // Vide : le centre est trouvé d'après le registre (jour, mois, interventions liées, stage).
+      {
+        col: 'N', entete: 'Centres choisis (vide : d’après le registre)', champ: 'centresChoisis', type: 'centres',
+        ajoutee: true, depuis: '1.7', champs: ['centres', 'partsCentres'],
+      },
     ],
   },
 });
@@ -162,6 +168,10 @@ export const PARAMETRES = Object.freeze({
   specialiteIntervention: 'F',
   objectifIntervention: 'G',
   categorieCompetence: 'J',
+  // Version 1.7 : commune de chaque établissement, sur la même ligne que lui (colonne A).
+  // Absente d'un classeur plus ancien : l'app garde alors les communes qu'elle a.
+  communeEtablissement: 'AA',
+  enteteCommune: "Commune de l'établissement",
   niveauxParticipation: 'M',
   niveauxCompetence: 'P',
   dateDebut: 'U2',

@@ -3,7 +3,8 @@
 
 import { SORTES_FINANCES, SORTE_RECU, MONNAIES, DECIMALES_MONNAIE, PRECISIONS } from './modele.js';
 import { preparerNumerote, capaciteAtteinte, texteTropLong } from './carnets.js';
-import { normaliserDates, libelleQuand, interventionsDeLaLigne, liensTexteDe, champsLiens } from '../calculs/finances.js';
+import { normaliserDates, libelleQuand, interventionsDeLaLigne, liensTexteDe, champsLiens, formaterMontant, enCentimes } from '../calculs/finances.js';
+import { CENTRES_MAX } from '../calculs/centres.js';
 import { estDateIso, finDeMois } from '../calculs/dates.js';
 import { nettoyer } from '../calculs/texte.js';
 import { horodatage } from '../outils/uuid.js';
@@ -51,7 +52,8 @@ export function texteMontantSaisie(montant) {
  * Brouillon de l'écran → ligne propre.
  * Brouillon : { id, sorte, montantTexte, monnaie, approximatif, precision, date (jour),
  *   mois ('aaaa-mm', précision Mois), moisDebut, moisFin ('aaaa-mm', précision Période),
- *   categorie, personne, interventionIds (tableau, version 1.6), liensTexte (liens du classeur introuvables), note }.
+ *   categorie, personne, interventionIds (tableau, version 1.6), liensTexte (liens du classeur introuvables), note,
+ *   centres (version 1.7 : établissements choisis, null = d'après le journal), partsTexte (montant tapé pour chacun) }.
  * Un ancien brouillon (interventionId, lienTexte) est encore accepté.
  */
 export function normaliserFinance(b) {
@@ -94,7 +96,48 @@ export function normaliserFinance(b) {
       Array.isArray(b.liensTexte) ? b.liensTexte : [nettoyer(b.lienTexte)],
     ),
     note: nettoyer(b.note),
+    ...lireCentres(b, montant.valeur),
   };
+}
+
+/**
+ * Centres choisis (version 1.7) : sans doublon ni vide ; un seul centre, ou aucun montant tapé = pas de montants.
+ * Plusieurs montants : un par centre, et leur somme doit faire le montant de la ligne (sinon erreurCentres).
+ */
+function lireCentres(b, montant) {
+  if (!Array.isArray(b.centres)) return { centres: null, partsCentres: null, erreurCentres: null };
+  const vus = new Set();
+  const centres = [];
+  const textes = [];
+  b.centres.forEach((c, i) => {
+    const nom = nettoyer(c);
+    if (!nom || vus.has(nom)) return;
+    vus.add(nom);
+    centres.push(nom);
+    textes.push(Array.isArray(b.partsTexte) ? b.partsTexte[i] : null);
+  });
+  if (!centres.length) return { centres: null, partsCentres: null, erreurCentres: null };
+  const remplis = textes.filter((t) => String(t ?? '').trim());
+  if (centres.length < 2 || !remplis.length) return { centres, partsCentres: null, erreurCentres: null };
+  if (remplis.length < centres.length) {
+    return { centres, partsCentres: null, erreurCentres: 'Écris le montant de chaque centre, ou d’aucun (le montant est alors partagé à parts égales).' };
+  }
+  const parts = [];
+  for (const [i, t] of textes.entries()) {
+    const lu = lireMontant(t, b.monnaie);
+    if (lu.erreur || lu.valeur === null) return { centres, partsCentres: null, erreurCentres: `${centres[i]} : ${lu.erreur || 'montant manquant.'}` };
+    parts.push(lu.valeur);
+  }
+  if (typeof montant === 'number' && MONNAIES.includes(b.monnaie)) {
+    const somme = parts.reduce((t, x) => t + enCentimes(x), 0);
+    if (somme !== enCentimes(montant)) {
+      return {
+        centres, partsCentres: null,
+        erreurCentres: `Les montants par centre font ${formaterMontant(somme, b.monnaie)} : il faut ${formaterMontant(enCentimes(montant), b.monnaie)}, le montant de la ligne.`,
+      };
+    }
+  }
+  return { centres, partsCentres: parts, erreurCentres: null };
 }
 
 /** Vérifie une ligne normalisée. Renvoie { erreurs, avertissements }. */
@@ -119,6 +162,9 @@ export function verifierFinance(b, etat, jour) {
   if (interventionsDeLaLigne(b).length + liensTexteDe(b).length > LIENS_MAX) {
     erreurs.push(`Une ligne peut être reliée à ${LIENS_MAX} interventions au plus.`);
   }
+  if (b.erreurCentres) erreurs.push(b.erreurCentres);
+  if (Array.isArray(b.centres) && b.centres.length > CENTRES_MAX) erreurs.push(`Une ligne peut être partagée entre ${CENTRES_MAX} centres au plus.`);
+  if (Array.isArray(b.centres)) for (const c of b.centres) texteTropLong('Centre', c, erreurs);
   if (!b.id) {
     const plein = capaciteAtteinte('FIN', etat.compteurs);
     if (plein) erreurs.push(plein);
@@ -135,6 +181,8 @@ export function preparerFinance(b, etat, maintenant = horodatage()) {
     sorte: b.sorte, montant: b.montant, monnaie: b.monnaie, approximatif: b.approximatif,
     categorie: b.categorie, personne: b.personne, interventionId: b.interventionId, lienTexte: b.lienTexte, note: b.note,
     autresInterventionIds: b.autresInterventionIds ?? null, autresLiensTexte: b.autresLiensTexte ?? null,
+    centres: Array.isArray(b.centres) && b.centres.length ? b.centres : null,
+    partsCentres: Array.isArray(b.partsCentres) && b.partsCentres.length ? b.partsCentres : null,
   };
   const { enregistrement, compteurs, change } = preparerNumerote('finances', 'FIN', champs, b.id, etat, maintenant);
   return { finances: change ? [enregistrement] : [], compteurs, finance: enregistrement };
@@ -163,5 +211,9 @@ export function brouillonDepuisFinance(id, etat) {
     interventionIds: interventionsDeLaLigne(f),
     liensTexte: liensTexteDe(f),
     note: f.note ?? null,
+    centres: Array.isArray(f.centres) && f.centres.length ? [...f.centres] : null,
+    partsTexte: Array.isArray(f.centres) && Array.isArray(f.partsCentres) && f.partsCentres.length === f.centres.length
+      ? f.partsCentres.map(texteMontantSaisie)
+      : [],
   };
 }

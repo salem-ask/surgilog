@@ -3,7 +3,7 @@
 import { etat, ecrire, versionEtat } from '../donnees/depot.js';
 import { LISTES, NIVEAUX_PARTICIPATION, NIVEAUX_COMPETENCE, NIVEAU_COMPETENCE_VALIDE, formaterNumero } from '../donnees/modele.js';
 import { elementsDe, verifierValeur, preparerAjout } from '../donnees/listes.js';
-import { construireVue } from '../calculs/calculs.js';
+import { construireVue, avecCommune } from '../calculs/calculs.js';
 import { versFr } from '../calculs/dates.js';
 import { formulaire, toast } from '../ui/composants.js';
 import { h } from '../ui/dom.js';
@@ -11,6 +11,29 @@ import { h } from '../ui/dom.js';
 /** Valeurs d'une liste des réglages. */
 export function valeursListe(liste) {
   return elementsDe(etat, liste).map((e) => e.valeur);
+}
+
+/** Communes déjà écrites pour les établissements (suggestions), par ordre alphabétique. */
+export function communesConnues() {
+  const vues = new Map();
+  for (const e of elementsDe(etat, 'etablissements')) {
+    const c = typeof e.commune === 'string' ? e.commune.trim() : '';
+    if (c && !vues.has(c.toLowerCase())) vues.set(c.toLowerCase(), c);
+  }
+  return [...vues.values()].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
+/** « Hôpital A (Commune) » d'après la liste des établissements, ou le nom seul. */
+export function nomEtablissement(etablissement) {
+  return etablissement ? avecCommune(etablissement, vueActuelle().communes) : etablissement;
+}
+
+/** Champ « Commune » des petits formulaires d'un établissement (version 1.7). */
+export function champCommune(valeur = '') {
+  return {
+    nom: 'commune', etiquette: 'Commune', valeur: valeur || '', obligatoire: false, suggestions: communesConnues(),
+    aide: 'La commune de l’hôpital (pas celle d’un patient). Elle s’affiche à côté de son nom et dans les bilans.',
+  };
 }
 
 let cacheVue = null;
@@ -59,9 +82,12 @@ export async function ajouterDansListe(liste, valeurProposee = '') {
     champs.push({ nom: 'specialite', etiquette: 'Spécialité', type: 'select', options: valeursListe('specialites'), obligatoire: true });
   }
   if (def.avecCategorie) champs.push({ nom: 'categorie', etiquette: 'Catégorie', obligatoire: false });
+  if (def.avecCommune) champs.push(champCommune());
   const r = await formulaire(`Ajouter à « ${def.titre} »`, champs, { ok: 'Ajouter' });
   if (!r) return null;
-  const el = preparerAjout(etat, liste, { valeur: r.valeur, specialite: r.specialite || null, categorie: r.categorie || null });
+  const el = preparerAjout(etat, liste, {
+    valeur: r.valeur, specialite: r.specialite || null, categorie: r.categorie || null, ...(def.avecCommune ? { commune: r.commune || null } : {}),
+  });
   await ecrire({ listes: [el] });
   toast(`« ${el.valeur} » a été ajouté à la liste.`);
   return el.valeur;
@@ -92,9 +118,9 @@ export function etiquetteIntervention(ligne) {
   return [formaterNumero('INT', ligne.numero), versFr(ligne.date), ligne.nom].filter(Boolean).join(' · ');
 }
 
-/** Lieu d'une opération sur une ligne : « Hôpital · Service ». */
+/** Lieu d'une opération sur une ligne : « Hôpital (Commune) · Service ». */
 export function lieu(op) {
-  return [op.etablissement, op.service].filter(Boolean).join(' · ');
+  return [nomEtablissement(op.etablissement), op.service].filter(Boolean).join(' · ');
 }
 
 /** Change le titre affiché dans l'en-tête et dans l'onglet. */

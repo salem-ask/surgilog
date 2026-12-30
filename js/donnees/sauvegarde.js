@@ -17,7 +17,10 @@ export const FORMAT_SAUVEGARDE = 'surgilog-sauvegarde';
 // Version 4 (app 1.6) : une ligne d'argent peut être reliée à plusieurs interventions
 // (autresInterventionIds, autresLiensTexte). Une sauvegarde de version 3 se relit (une seule intervention) ;
 // une app 1.5 refuse une sauvegarde de version 4 au lieu de perdre ces liens.
-export const VERSION_FORMAT = 4;
+// Version 5 (app 1.7) : commune des établissements (listes) et centres choisis d'une ligne d'argent
+// (centres, partsCentres). Une sauvegarde de version 4 se relit ; à la restauration, les établissements
+// gardent la commune de l'app (absents.communes). Une app 1.6 refuse une sauvegarde de version 5.
+export const VERSION_FORMAT = 5;
 
 /** Ce qu'une sauvegarde d'avant la version 3 ne contient pas. */
 export const ABSENTS_AVANT_V3 = Object.freeze({ tables: ['finances'], listes: ['categoriesDepenses', 'categoriesRecus'] });
@@ -69,7 +72,7 @@ const TYPES = {
   stages: { numero: 'STG', debut: 'date', fin: 'date' },
   finances: {
     numero: 'FIN', date: 'date', fin: 'date', montant: 'nombre', approximatif: 'booleen', interventionId: 'id',
-    autresInterventionIds: 'ids', autresLiensTexte: 'textes',
+    autresInterventionIds: 'ids', autresLiensTexte: 'textes', centres: 'textes', partsCentres: 'montants',
   },
 };
 
@@ -102,6 +105,7 @@ function verifierValeur(type, v) {
     case 'id': return typeof v === 'string' && v ? null : 'lien invalide';
     case 'ids': return Array.isArray(v) && v.every((x) => typeof x === 'string' && x) ? null : 'liens invalides';
     case 'textes': return Array.isArray(v) && v.every((x) => typeof x === 'string') ? null : 'textes invalides';
+    case 'montants': return Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x) && x > 0) ? null : 'montants invalides';
     case 'rubriques':
       return Array.isArray(v) && v.every(estTexteOuNull) ? null : 'rubriques invalides';
     default:
@@ -183,7 +187,11 @@ export function lireSauvegarde(texte, { versionBase = null } = {}) {
     avertissements,
     jeu,
     // Sauvegarde d'avant les finances : à la restauration, l'app garde ses finances et leurs catégories.
-    absents: ancienne ? { tables: [...ABSENTS_AVANT_V3.tables], listes: [...ABSENTS_AVANT_V3.listes] } : { tables: [], listes: [] },
+    // Sauvegarde d'avant la version 5 : les établissements gardent la commune notée dans l'app.
+    absents: {
+      ...(ancienne ? { tables: [...ABSENTS_AVANT_V3.tables], listes: [...ABSENTS_AVANT_V3.listes] } : { tables: [], listes: [] }),
+      communes: s.versionFormat < 5,
+    },
     infos: {
       creeLe: estHorodatage(s.creeLe) ? s.creeLe : null,
       versionApp: typeof s.versionApp === 'string' ? s.versionApp : null,

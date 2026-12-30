@@ -899,6 +899,18 @@ a.ligne-lien-titre { display: inline-flex; align-items: center; min-height: 44px
 .liens-interventions .raccourcis { margin: 0 0 12px; }
 .liens-interventions .recherche { margin-bottom: 0; }
 .puce-jour { max-width: 100%; text-align: left; font-weight: 600; }
+/* Centre d'une ligne d'argent (version 1.7) : trouvé d'après le journal, ou choisi (avec le montant de chacun). */
+.champ-centres { margin-bottom: 0; }
+.ligne-centre { margin: 0 0 4px; overflow-wrap: anywhere; }
+.champ-centres .bouton-lien { margin: 4px 0; }
+.choisi-centre > div { flex: 1 1 auto; }
+.part-centre { flex: 0 1 130px; width: 130px; min-width: 0; min-height: 44px; font-variant-numeric: tabular-nums; }
+.origine-centre { white-space: nowrap; }
+.parts-centres { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.parts-centres li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 8px; background: var(--principal-pale); }
+.parts-centres li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* Commune sous le nom de l'établissement (bilan). */
+.sous-ligne { display: block; font-size: 0.85em; color: var(--gris); }
 /* Accueil : ligne des finances du mois. */
 .ligne-finances {
   display: flex;
